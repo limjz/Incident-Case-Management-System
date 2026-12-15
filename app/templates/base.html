@@ -1,0 +1,30 @@
+{# Data: user = {name, role} or None; nav = list of {label, url} (already filtered by role) #}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Incidents{% endblock %} - Northgate Logistics SOC</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <header>
+    <strong>Northgate Logistics SOC</strong>
+    {% if user %}
+    <nav>
+      <ul>
+        {% for item in nav %}<li><a href="{{ item.url }}">{{ item.label }}</a></li>{% endfor %}
+      </ul>
+    </nav>
+    <p>Signed in as {{ user.name }} ({{ user.role }})</p>
+    <form method="post" action="/logout">
+      {{ csrf_input() }}
+      <button type="submit">Log out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

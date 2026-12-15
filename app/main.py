@@ -1,0 +1,124 @@
+"""FastAPI app object `app` and GET /health."""
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import psycopg
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.audit import log_action
+from app.auth import SESSION_SECONDS, LoginRequired, current_user
+from app.config import get_settings
+from app.db import close_pools, get_conn
+from app.routes import audit, auth, dashboard, incidents, users
+from app.services.workflow import WorkflowError
+from app.web import render
+
+settings = get_settings()  # refuses to start if a secret is missing
+log = logging.getLogger("incident")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    close_pools()
+
+
+docs_off = settings.is_production
+app = FastAPI(
+    title="Incident Case Management",
+    lifespan=lifespan,
+    docs_url=None if docs_off else "/docs",
+    redoc_url=None if docs_off else "/redoc",
+    openapi_url=None if docs_off else "/openapi.json",
+)
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.SECRET_KEY.get_secret_value(),
+    session_cookie="session",      # HttpOnly is always set by Starlette
+    max_age=SESSION_SECONDS,       # 8 hours
+    same_site="lax",
+    https_only=settings.is_production,
+)
+# SECURITY-TODO(junzhao): security headers (CSP, X-Frame-Options, HSTS) here or in Nginx.
+
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+for module in (auth, dashboard, incidents, audit, users):
+    app.include_router(module.router)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+# ---- errors: generic messages only, details go to the log --------------------
+
+MESSAGES = {
+    400: "The form was not valid. Check your input and try again.",
+    401: "Please log in.",
+    403: "You do not have permission to do that.",
+    404: "Not found.",
+    405: "Not allowed.",
+    409: "That change is not allowed.",
+    501: "Not implemented yet.",
+}
+
+
+def error_page(request: Request, status: int, message: str | None = None):
+    try:
+        user = current_user(request)
+    except AssertionError:   # 500 handler runs outside the session middleware
+        user = None
+    return render(request, "error.html", user, status_code=status,
+                  status=status, message=message or MESSAGES.get(status, "Something went wrong."))
+
+
+@app.exception_handler(LoginRequired)
+async def login_required(request: Request, exc: LoginRequired):
+    return RedirectResponse("/login", status_code=303)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    return error_page(request, exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    return error_page(request, 400)
+
+
+@app.exception_handler(WorkflowError)
+async def workflow_error(request: Request, exc: WorkflowError):
+    # The action's transaction was rolled back; record the denied attempt in a new one.
+    user = current_user(request)
+    if user:
+        with get_conn(user) as conn:
+            log_action(conn, user, "workflow.denied", outcome="denied",
+                       detail={"path": request.url.path, "reason": str(exc)})
+    return error_page(request, 409, str(exc))
+
+
+@app.exception_handler(psycopg.errors.InsufficientPrivilege)
+async def db_denied(request: Request, exc: psycopg.Error):
+    log.warning("database refused %s %s: %s", request.method, request.url.path, exc.diag.message_primary)
+    return error_page(request, 403)
+
+
+@app.exception_handler(psycopg.errors.CheckViolation)
+async def db_check(request: Request, exc: psycopg.Error):
+    log.warning("database check failed %s %s: %s", request.method, request.url.path, exc.diag.message_primary)
+    return error_page(request, 409)
+
+
+@app.exception_handler(Exception)
+async def server_error(request: Request, exc: Exception):
+    log.exception("unhandled error on %s %s", request.method, request.url.path)
+    return error_page(request, 500)

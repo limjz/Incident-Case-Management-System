@@ -1,0 +1,113 @@
+{# Data: user = {name, role};
+   incident = {id, title, description, severity, category, status, handoff_note, created_at, updated_at,
+               is_deleted, reporter_name, owner_name};
+   notes = list of {body, created_at, author_name};
+   evidence = list of {filename, sha256, size_bytes, added_at} (empty for l1_analyst);
+   actions = list of action names this role can take now: triage, escalate, false_positive, take,
+             resolve, close, reopen, soft_delete;
+   severities = list of str #}
+{% extends "base.html" %}
+{% block title %}Incident {{ incident.id }}{% endblock %}
+{% block content %}
+<h1>Incident {{ incident.id }}: {{ incident.title }}</h1>
+{% if incident.is_deleted %}<p><strong>This incident was deleted.</strong></p>{% endif %}
+<dl>
+  <dt>Status</dt><dd>{{ incident.status }}</dd>
+  <dt>Severity</dt><dd>{{ incident.severity }}</dd>
+  <dt>Category</dt><dd>{{ incident.category or "-" }}</dd>
+  <dt>Reporter</dt><dd>{{ incident.reporter_name }}</dd>
+  <dt>Owner</dt><dd>{{ incident.owner_name or "-" }}</dd>
+  <dt>Reported</dt><dd>{{ incident.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+  <dt>Updated</dt><dd>{{ incident.updated_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+</dl>
+<h2>Description</h2>
+<p>{{ incident.description }}</p>
+{% if incident.handoff_note %}<h2>Handoff note</h2><p>{{ incident.handoff_note }}</p>{% endif %}
+
+<h2>Notes</h2>
+<ul>
+  {% for n in notes %}<li>{{ n.created_at.strftime("%Y-%m-%d %H:%M") }}, {{ n.author_name }}: {{ n.body }}</li>
+  {% else %}<li>No notes.</li>{% endfor %}
+</ul>
+
+{% if evidence %}
+<h2>Evidence</h2>
+<table>
+  <thead><tr><th>File</th><th>SHA-256</th><th>Bytes</th><th>Added</th></tr></thead>
+  <tbody>
+    {% for e in evidence %}
+    <tr><td>{{ e.filename }}</td><td><code>{{ e.sha256 }}</code></td><td>{{ e.size_bytes }}</td>
+        <td>{{ e.added_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if actions %}
+<h2>Actions</h2>
+{% if "triage" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/triage">
+  {{ csrf_input() }}
+  <p><label for="triage-note">Triage note</label><br>
+     <textarea id="triage-note" name="note" maxlength="5000" rows="3" required></textarea></p>
+  <button type="submit">Triage</button>
+</form>
+{% endif %}
+{% if "escalate" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/escalate">
+  {{ csrf_input() }}
+  <p><label for="esc-severity">Severity</label><br>
+     <select id="esc-severity" name="severity" required>
+       {% for s in severities %}<option value="{{ s }}"{% if s == incident.severity %} selected{% endif %}>{{ s }}</option>{% endfor %}
+     </select></p>
+  <p><label for="esc-category">Category</label><br>
+     <input id="esc-category" name="category" maxlength="50" value="{{ incident.category or '' }}" required></p>
+  <p><label for="esc-note">Handoff note</label><br>
+     <textarea id="esc-note" name="handoff_note" maxlength="2000" rows="3" required></textarea></p>
+  <button type="submit">Escalate to IR lead</button>
+</form>
+{% endif %}
+{% if "false_positive" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/false-positive">
+  {{ csrf_input() }}
+  <p><label for="fp-note">Why is this a false positive?</label><br>
+     <textarea id="fp-note" name="note" maxlength="5000" rows="3" required></textarea></p>
+  <button type="submit">Flag false positive</button>
+</form>
+{% endif %}
+{% if "take" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/take">
+  {{ csrf_input() }}
+  <button type="submit">Take this case</button>
+</form>
+{% endif %}
+{% if "resolve" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/resolve">
+  {{ csrf_input() }}
+  <p><label for="resolve-note">Resolution note</label><br>
+     <textarea id="resolve-note" name="note" maxlength="5000" rows="3" required></textarea></p>
+  <button type="submit">Resolve</button>
+</form>
+{% endif %}
+{% if "close" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/close">
+  {{ csrf_input() }}
+  <button type="submit">Close</button>
+</form>
+{% endif %}
+{% if "reopen" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/reopen">
+  {{ csrf_input() }}
+  <p><label for="reopen-reason">Reason for reopening</label><br>
+     <textarea id="reopen-reason" name="reason" maxlength="2000" rows="3" required></textarea></p>
+  <button type="submit">Reopen</button>
+</form>
+{% endif %}
+{% if "soft_delete" in actions %}
+<form method="post" action="/incidents/{{ incident.id }}/delete">
+  {{ csrf_input() }}
+  <button type="submit">Delete (soft)</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

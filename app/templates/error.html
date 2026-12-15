@@ -1,0 +1,8 @@
+{# Data: user = {name, role} or None; status = int; message = str (generic, safe to show) #}
+{% extends "base.html" %}
+{% block title %}Error {{ status }}{% endblock %}
+{% block content %}
+<h1>Error {{ status }}</h1>
+<p>{{ message }}</p>
+<p><a href="/">Back to the start</a></p>
+{% endblock %}
