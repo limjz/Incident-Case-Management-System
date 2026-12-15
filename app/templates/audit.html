@@ -1,0 +1,25 @@
+{# Data: user = {name, role};
+   rows = list of {at, actor_role, actor_name, action, target_type, target_id, outcome, detail (JSON text or None)} #}
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<h1>Audit log (latest 200)</h1>
+<table>
+  <thead><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>Target</th><th>Outcome</th><th>Detail</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+      <td>{{ r.actor_name or "-" }}</td>
+      <td>{{ r.actor_role or "-" }}</td>
+      <td>{{ r.action }}</td>
+      <td>{{ r.target_type or "" }} {{ r.target_id if r.target_id is not none else "" }}</td>
+      <td>{{ r.outcome }}</td>
+      <td><code>{{ r.detail or "" }}</code></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7">No audit rows.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

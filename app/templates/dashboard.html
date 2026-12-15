@@ -1,0 +1,26 @@
+{# Data: user = {name, role}; counts = list of {status, total} or None (admin);
+   stats = list of {metric, label, total} or None (everyone but admin) #}
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+{% if counts is not none %}
+<h2>Incidents by status</h2>
+<table>
+  <thead><tr><th>Status</th><th>Count</th></tr></thead>
+  <tbody>
+    {% for row in counts %}<tr><td>{{ row.status }}</td><td>{{ row.total }}</td></tr>
+    {% else %}<tr><td colspan="2">No incidents.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if stats is not none %}
+<h2>System statistics</h2>
+<table>
+  <thead><tr><th>Metric</th><th>Label</th><th>Total</th></tr></thead>
+  <tbody>
+    {% for row in stats %}<tr><td>{{ row.metric }}</td><td>{{ row.label }}</td><td>{{ row.total }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

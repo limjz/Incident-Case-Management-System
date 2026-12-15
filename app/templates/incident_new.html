@@ -1,0 +1,20 @@
+{# Data: user = {name, role}; severities = list of str #}
+{% extends "base.html" %}
+{% block title %}Report incident{% endblock %}
+{% block content %}
+<h1>Report an incident</h1>
+<form method="post" action="/incidents/new">
+  {{ csrf_input() }}
+  <p><label for="title">Title</label><br>
+     <input id="title" name="title" maxlength="200" required></p>
+  <p><label for="description">Description</label><br>
+     <textarea id="description" name="description" maxlength="5000" rows="6" required></textarea></p>
+  <p><label for="severity">Severity</label><br>
+     <select id="severity" name="severity" required>
+       {% for s in severities %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+     </select></p>
+  <p><label for="category">Category (optional)</label><br>
+     <input id="category" name="category" maxlength="50"></p>
+  <button type="submit">Report</button>
+</form>
+{% endblock %}

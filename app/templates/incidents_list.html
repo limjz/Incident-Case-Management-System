@@ -1,0 +1,23 @@
+{# Data: user = {name, role}; incidents = list of {id, title, status, severity, created_at, owner_name, is_deleted} #}
+{% extends "base.html" %}
+{% block title %}Incidents{% endblock %}
+{% block content %}
+<h1>Incidents</h1>
+<table>
+  <thead><tr><th>ID</th><th>Title</th><th>Status</th><th>Severity</th><th>Owner</th><th>Reported</th></tr></thead>
+  <tbody>
+    {% for i in incidents %}
+    <tr>
+      <td>{{ i.id }}</td>
+      <td><a href="/incidents/{{ i.id }}">{{ i.title }}</a>{% if i.is_deleted %} (deleted){% endif %}</td>
+      <td>{{ i.status }}</td>
+      <td>{{ i.severity }}</td>
+      <td>{{ i.owner_name or "-" }}</td>
+      <td>{{ i.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No incidents.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
