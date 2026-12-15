@@ -47,9 +47,9 @@ After escalation the case is read-only for L1. `false_positive` is read-only for
 
 ## 4. Stack (fixed, do not swap)
 
-- Python 3.12. The server runs 3.12, so do not use 3.13-only features.
+- Python 3.14. The server runs 3.14.
 - FastAPI and Uvicorn. Jinja2 server-rendered pages. No React or Vue. Small vanilla JavaScript is fine.
-- PostgreSQL 16 through psycopg 3 with raw parameterised SQL. No ORM.
+- PostgreSQL 18 through psycopg 3 with raw parameterised SQL. No ORM.
 - SQLite is never allowed, not even for quick tests. Role permissions and row-level security do not exist there.
 - argon2-cffi for password hashing. Pydantic for validation.
 - Add a new package only after asking Junzhao. Pin the version in `requirements.txt`.
@@ -137,16 +137,16 @@ Route: declare the role, validate the input, call a service function. Service: c
 
 ## 8. Local setup
 
-**Work local first.** Until the VM is ready, everyone builds and tests on their own laptop at `http://127.0.0.1:8000`. The VM is not where you develop. Code moves there later, through GitHub and `deploy/deploy.sh`, without changes. That only works if your code runs locally with the steps below and reads every setting from `.env`. **Windows users: follow `docs/SETUP_WINDOWS.md`**, a step-by-step guide that includes installing Docker. Docker is only used on laptops, to run PostgreSQL 16. The VM does not use Docker. If it only works on your machine because of a hardcoded path, password or port, it will break on the VM.
+**Work local first.** Until the VM is ready, everyone builds and tests on their own laptop at `http://127.0.0.1:8000`. The VM is not where you develop. Code moves there later, through GitHub and `deploy/deploy.sh`, without changes. That only works if your code runs locally with the steps below and reads every setting from `.env`. **Windows users: follow `docs/SETUP_WINDOWS.md`**, a step-by-step guide that includes installing Docker. Docker is only used on laptops, to run PostgreSQL 18. The VM does not use Docker. If it only works on your machine because of a hardcoded path, password or port, it will break on the VM.
 
 ```
 git clone <repo-url>
 cd <repo>
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 cp .env.example .env                 # then edit .env. Never commit it.
-docker compose up -d db              # PostgreSQL 16 on 127.0.0.1:5432
+docker compose up -d db              # PostgreSQL 18 on 127.0.0.1:5432
 python -m scripts.init_db            # tables, roles, grants (local only)
 python -m scripts.seed               # synthetic data
 uvicorn app.main:app --reload        # http://127.0.0.1:8000
@@ -160,7 +160,7 @@ python -m scripts.init_db --reset    # wipes and rebuilds. Works only when APP_E
 python -m scripts.seed
 ```
 
-No Docker? Install PostgreSQL 16 yourself and set the same values in `.env`. The version must be 16, because the server uses 16.
+No Docker? Install PostgreSQL 18 yourself and set the same values in `.env`. The version must be 18, because the server uses 18.
 
 Local and server must behave the same. Do not hardcode `localhost` URLs or ports in code. Read them from the environment.
 

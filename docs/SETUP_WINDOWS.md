@@ -5,12 +5,24 @@ This gets the app running on your own Windows laptop at http://127.0.0.1:8000, s
 What runs where:
 
 - **The app (Python)** runs directly on Windows, in a virtual environment.
-- **The database (PostgreSQL 16)** runs inside Docker. Docker is just a box that gives everyone the same database with one command, without installing PostgreSQL on Windows.
+- **The database (PostgreSQL 18)** runs inside Docker. Docker is just a box that gives everyone the same database with one command, without installing PostgreSQL on Windows.
 - **The server (Junzhao's Ubuntu VM)** does not use Docker. Your code gets there later through GitHub. That is why you must never hardcode paths, ports or passwords: read them from `.env`.
 
 Time needed: about 45 to 60 minutes the first time (mostly downloads). After that, starting work takes 1 minute (see "Every day" at the end).
 
 Use **PowerShell** for every command below (Start menu, type "PowerShell").
+
+## Already set up with the old versions?
+
+If you set up before the move to Python 3.14 and PostgreSQL 18, run these once in the repo folder:
+
+```powershell
+docker compose down -v                      # deletes the old PostgreSQL 16 local database; a 16 database cannot start on 18
+winget install -e --id Python.Python.3.14
+Remove-Item -Recurse -Force .venv           # then redo step B2 with py -3.14
+```
+
+Then redo steps B4 (start the database) and B5 (build the tables and load test data).
 
 ---
 
@@ -41,12 +53,12 @@ wsl --status
 
 `wsl --status` should say the default version is 2.
 
-### A3. Install Python 3.12, Git and Docker Desktop
+### A3. Install Python 3.14, Git and Docker Desktop
 
 In a normal PowerShell:
 
 ```powershell
-winget install -e --id Python.Python.3.12
+winget install -e --id Python.Python.3.14
 winget install -e --id Git.Git
 winget install -e --id Docker.DockerDesktop
 ```
@@ -56,11 +68,11 @@ If `winget` is not found, install them from the websites instead (python.org, gi
 Close PowerShell and open a new one, then check:
 
 ```powershell
-py -3.12 --version
+py -3.14 --version
 git --version
 ```
 
-Both must print a version. Python must be **3.12.x** (the server uses 3.12).
+Both must print a version. Python must be **3.14.x** (the server uses 3.14).
 
 ### A4. Start Docker Desktop
 
@@ -110,7 +122,7 @@ cd <REPO_FOLDER>
 ### B2. Create the virtual environment and install packages
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
@@ -202,8 +214,8 @@ docker compose stop db
 | What you see | Fix |
 |---|---|
 | `Activate.ps1 cannot be loaded because running scripts is disabled` | Do step A5. |
-| `py` or `python` is not recognised | Reinstall Python 3.12 with "Add to PATH" ticked, then open a new PowerShell. |
-| Wrong Python version in the venv | Delete the `.venv` folder and redo B2 with `py -3.12`. |
+| `py` or `python` is not recognised | Reinstall Python 3.14 with "Add to PATH" ticked, then open a new PowerShell. |
+| Wrong Python version in the venv | Delete the `.venv` folder and redo B2 with `py -3.14`. |
 | `docker: error during connect` / `cannot find the file specified` | Docker Desktop is not running. Open it and wait for "Engine running". |
 | Docker Desktop says WSL 2 is missing or out of date | Run `wsl --update` in PowerShell, then restart Docker Desktop. |
 | Docker Desktop says virtualisation is disabled | Do step A1. |
