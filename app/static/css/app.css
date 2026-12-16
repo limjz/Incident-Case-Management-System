@@ -1,8 +1,192 @@
-/* Plain starting styles. The designer owns this file. */
-body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 70rem; padding: 1rem; line-height: 1.5; }
-header { border-bottom: 1px solid #ccc; margin-bottom: 1rem; }
-nav ul { list-style: none; padding: 0; display: flex; gap: 1rem; flex-wrap: wrap; }
-table { border-collapse: collapse; width: 100%; }
-th, td { border: 1px solid #ccc; padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
-form { margin: 0.5rem 0 1rem; }
-textarea, input, select { max-width: 100%; }
+/* Northgate Logistics SOC: dark "security console" theme. The designer owns this file.
+   Fonts are served from /static/fonts (SIL Open Font License), so pages make no outside requests. */
+
+/* ---------- Fonts ---------- */
+@font-face { font-family: "Inter"; src: url("/static/fonts/inter.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Space Grotesk"; src: url("/static/fonts/space-grotesk.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/static/fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+
+/* ---------- Design tokens ---------- */
+:root {
+  --bg: #05080F;
+  --panel: rgba(11, 19, 34, .88);
+  --panel-solid: #0B1322;
+  --panel-raised: #0E1829;
+  --field: #070D18;
+  --line: #1C2B45;
+  --line-soft: #16233A;
+  --line-strong: #2A3B5C;
+  --text: #E6EDF7;
+  --text-2: #B6C2D6;
+  --muted: #8B9AB4;
+  --accent: #22D3EE;
+  --accent-text: #67E8F9;
+  --accent-ink: #031018;
+  --danger: #FDA4AF;
+  --danger-line: #9F1239;
+  --ok: #86EFAC;
+  --font: "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --glow: 0 0 22px rgba(34, 211, 238, .35);
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: dark; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(34, 211, 238, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, .045) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -.01em; line-height: 1.2; margin: 0 0 .75rem; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.1rem; margin-top: 1.75rem; }
+h3 { font-size: 1rem; }
+p { margin: 0 0 1rem; }
+a { color: var(--accent-text); }
+a:hover { color: #A5F3FC; }
+code, .mono { font-family: var(--font-mono); font-size: .8rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Page frame (works with the current base.html header) ---------- */
+body > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.5rem;
+  padding: .85rem clamp(1rem, 4vw, 2.5rem);
+  background: rgba(4, 8, 15, .94);
+  border-bottom: 1px solid var(--line);
+}
+body > header > strong { font-family: var(--font-display); font-size: 1.05rem; color: #fff; margin-right: auto; }
+body > header p { margin: 0; font-size: .85rem; color: var(--muted); }
+body > header form { margin: 0; }
+nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem; }
+nav a {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 .85rem;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  color: #AEBBD0; text-decoration: none; font-weight: 500; font-size: .9rem;
+}
+nav a:hover, nav a[aria-current="page"] { color: var(--accent-text); background: rgba(34, 211, 238, .12); border-color: rgba(34, 211, 238, .35); }
+main { max-width: 74rem; margin: 0 auto; padding: 2rem clamp(1rem, 4vw, 2.5rem) 3rem; }
+
+/* ---------- Buttons ---------- */
+button, .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 40px; padding: 0 1rem;
+  font: 600 .9rem var(--font); text-decoration: none; white-space: nowrap; cursor: pointer;
+  color: var(--text); background: rgba(14, 24, 41, .85);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+}
+button:hover, .btn:hover { color: var(--text); background: #14203A; border-color: #3B5378; }
+button[type="submit"], .btn-primary {
+  color: var(--accent-ink); background: var(--accent); border-color: var(--accent); box-shadow: var(--glow);
+}
+button[type="submit"]:hover, .btn-primary:hover { color: var(--accent-ink); background: var(--accent-text); border-color: var(--accent-text); }
+.btn-ghost, body > header button[type="submit"] { color: var(--text); background: transparent; border-color: var(--line-strong); box-shadow: none; }
+.btn-ghost:hover, body > header button[type="submit"]:hover { color: var(--text); background: #14203A; }
+.btn-danger { color: var(--danger); background: transparent; border-color: var(--danger-line); box-shadow: none; }
+.btn-danger:hover { color: #FECDD3; background: rgba(244, 63, 94, .1); border-color: #E11D48; }
+button:disabled, .btn[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+
+/* ---------- Forms ---------- */
+form { margin: 0 0 1.25rem; }
+label { display: inline-block; margin-bottom: .35rem; font: 600 .7rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+input, select, textarea {
+  width: 100%; max-width: 32rem; min-height: 40px; padding: .5rem .75rem;
+  font: 400 .9rem var(--font); color: var(--text); background: var(--field);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+}
+textarea { min-height: 6rem; resize: vertical; }
+input::placeholder, textarea::placeholder { color: #7D8BA3; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(34, 211, 238, .18); }
+input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; accent-color: var(--accent); }
+.field { margin-bottom: 1rem; }
+[role="alert"], .alert {
+  padding: .75rem 1rem; border-radius: var(--radius-sm);
+  color: var(--danger); background: rgba(244, 63, 94, .09); border: 1px solid #7F1D1D;
+}
+.notice { padding: .75rem 1rem; border-radius: var(--radius-sm); color: #A5F3FC; background: rgba(34, 211, 238, .07); border: 1px solid #155E75; }
+
+/* ---------- Cards ---------- */
+.card {
+  position: relative; padding: 1.25rem; margin-bottom: 1.5rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, .06), 0 12px 40px rgba(0, 0, 0, .35);
+}
+.card::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 18px; height: 18px; pointer-events: none;
+  border-top: 2px solid var(--accent); border-left: 2px solid var(--accent); border-top-left-radius: var(--radius);
+}
+.card > h2:first-child { margin-top: 0; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.stat-value { font: 700 2rem var(--font-display); color: #F0F9FF; text-shadow: 0 0 18px rgba(34, 211, 238, .45); }
+.stat-label { font: 600 .7rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* ---------- Tables ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; margin-bottom: 1.5rem;
+  font-size: .9rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+th {
+  text-align: left; padding: .7rem .8rem; background: var(--panel-raised); border-bottom: 1px solid var(--line);
+  font: 600 .7rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+td { padding: .7rem .8rem; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: rgba(34, 211, 238, .04); }
+
+/* ---------- Description lists (incident details) ---------- */
+/* Label and value sit side by side: one pair per row on phones, three pairs per row on wide screens. */
+dl {
+  display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: baseline; gap: .75rem 1rem;
+  margin: 0 0 1.5rem; padding: 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+@media (min-width: 900px) { dl { grid-template-columns: repeat(3, 7rem minmax(0, 1fr)); } }
+dt { font: 600 .7rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+
+/* ---------- Status and severity chips: class="chip chip-{{ value }}" ---------- */
+.chip {
+  display: inline-block; padding: .15rem .55rem; border: 1px solid currentColor; border-radius: 4px;
+  font: 600 .7rem var(--font-mono); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap;
+  color: var(--text-2); background: rgba(148, 163, 184, .12);
+}
+.chip-critical { color: #FDA4AF; background: rgba(244, 63, 94, .16); }
+.chip-high { color: #FDBA74; background: rgba(251, 146, 60, .14); }
+.chip-medium { color: #FDE047; background: rgba(250, 204, 21, .12); }
+.chip-low { color: #7DD3FC; background: rgba(56, 189, 248, .12); }
+.chip-new { color: #C7D2FE; background: rgba(129, 140, 248, .14); }
+.chip-triaged { color: #D5DEEA; background: rgba(148, 163, 184, .12); }
+.chip-escalated { color: #F5D0FE; background: rgba(232, 121, 249, .13); }
+.chip-investigating { color: #67E8F9; background: rgba(34, 211, 238, .14); }
+.chip-resolved, .chip-allowed, .chip-success, .chip-active { color: #86EFAC; background: rgba(74, 222, 128, .12); }
+.chip-closed, .chip-inactive { color: #A3AFC2; background: rgba(148, 163, 184, .08); }
+.chip-false_positive { color: #D6D3D1; background: rgba(168, 162, 158, .12); }
+.chip-denied, .chip-failure, .chip-deleted { color: #FDA4AF; background: rgba(244, 63, 94, .16); }
+
+/* ---------- Lists (notes) ---------- */
+main ul:not([class]) { padding-left: 1.1rem; color: var(--text-2); }
+main ul:not([class]) li { margin-bottom: .5rem; }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 640px) {
+  h1 { font-size: 1.5rem; }
+  body > header > strong { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
