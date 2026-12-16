@@ -45,7 +45,7 @@
   <div class="stat-grid">
     <div class="card stat"><span class="stat-label">Total cases</span><span class="stat-value">{{ total }}</span></div>
     <div class="card stat"><span class="stat-label">With L1</span><span class="stat-value">{{ open_n }}</span><span class="stat-note">new or triaged</span></div>
-    <div class="card stat stat-hot"><span class="stat-label">With IR</span><span class="stat-value">{{ ir_n }}</span><span class="stat-note">escalated or investigating</span></div>
+    <div class="card stat"><span class="stat-label">With IR</span><span class="stat-value">{{ ir_n }}</span><span class="stat-note">escalated or investigating</span></div>
     <div class="card stat"><span class="stat-label">Finished</span><span class="stat-value">{{ done_n }}</span><span class="stat-note">resolved, closed or false positive</span></div>
   </div>
 </section>
@@ -82,7 +82,7 @@
   <div class="stat-grid">
     <div class="card stat"><span class="stat-label">User accounts</span><span class="stat-value">{{ user_rows | sum(attribute="total") }}</span></div>
     <div class="card stat"><span class="stat-label">Live incidents</span><span class="stat-value">{{ incidents_rows | sum(attribute="total") }}</span><span class="stat-note">not soft-deleted</span></div>
-    <div class="card stat stat-hot"><span class="stat-label">Audit rows</span><span class="stat-value">{{ audit_rows | sum(attribute="total") }}</span><span class="stat-note">append-only</span></div>
+    <div class="card stat"><span class="stat-label">Audit rows</span><span class="stat-value">{{ audit_rows | sum(attribute="total") }}</span><span class="stat-note">append-only</span></div>
   </div>
 </section>
 

@@ -12,7 +12,6 @@
     <p class="error-code mono" aria-hidden="true">{{ status }}</p>
     <h1>{{ headings.get(status, "Something went wrong") }}</h1>
     <p class="error-msg">{{ message }}</p>
-    <p class="error-ref mono">HTTP {{ status }}</p>
     <div class="form-actions">
       {% if user %}
       <a class="btn btn-primary" href="/dashboard">Go to dashboard</a>
