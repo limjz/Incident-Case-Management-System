@@ -234,3 +234,23 @@ main ul:not([class]) li { margin-bottom: .5rem; }
   .auth { min-height: 0; gap: 2rem; }
   .auth-card { order: -1; max-width: none; padding: 1.5rem; }
 }
+
+/* ---------- Page heading row and small helpers ---------- */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.5rem; }
+.page-head h1 { margin: 0; }
+.page-sub { margin: .35rem 0 0; color: var(--muted); font-size: .9rem; }
+.muted { color: var(--muted); }
+.nowrap { white-space: nowrap; }
+.empty { padding: 2rem; text-align: center; color: var(--muted); }
+.table-wrap { margin-bottom: 1.5rem; border-radius: var(--radius); }
+.table-wrap > table { margin-bottom: 0; }
+
+/* ---------- Incidents table ---------- */
+.incident-table { min-width: 720px; }
+.cell-title { min-width: 16rem; }
+.cell-title a { color: var(--text); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+.cell-title a:hover { color: var(--accent-text); text-decoration: underline; }
+.cell-title .chip { margin-left: .4rem; }
+.incident-table td.mono { color: var(--muted); }
+tr.is-deleted td { opacity: .55; }
+tr.is-deleted .cell-title a { text-decoration: line-through; }
