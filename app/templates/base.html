@@ -1,4 +1,6 @@
 {# Data: user = {name, role} or None; nav = list of {label, url} (already filtered by role) #}
+{# request comes from TemplateResponse; it is used only to highlight the current menu link. #}
+{%- set role_labels = {"l1_analyst": "L1 analyst", "ir_lead": "IR lead", "manager": "Manager / auditor", "admin": "Admin"} -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,24 +9,48 @@
   <title>{% block title %}Incidents{% endblock %} - Northgate Logistics SOC</title>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body>
-  <header>
-    <strong>Northgate Logistics SOC</strong>
-    {% if user %}
-    <nav>
+<body class="{{ 'layout-app' if user else 'layout-public' }}">
+  <a class="skip-link" href="#content">Skip to content</a>
+  {% if user %}
+  <aside class="sidebar">
+    <a class="brand" href="/dashboard">
+      <svg class="brand-mark" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span>Northgate Logistics <span class="brand-sub">SOC console</span></span>
+    </a>
+    <nav aria-label="Main">
+      <p class="nav-heading">{{ role_labels.get(user.role, user.role) }}</p>
       <ul>
-        {% for item in nav %}<li><a href="{{ item.url }}">{{ item.label }}</a></li>{% endfor %}
+        {% for item in nav %}
+        <li><a href="{{ item.url }}"{% if request and request.url.path == item.url %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        {% endfor %}
       </ul>
     </nav>
-    <p>Signed in as {{ user.name }} ({{ user.role }})</p>
-    <form method="post" action="/logout">
-      {{ csrf_input() }}
-      <button type="submit">Log out</button>
-    </form>
-    {% endif %}
+    <div class="sidebar-foot">
+      <div class="who">
+        <span class="avatar" aria-hidden="true">{{ user.name[:1] | upper }}</span>
+        <span class="who-text">
+          <span class="who-name">{{ user.name }}</span>
+          <span class="who-role">{{ role_labels.get(user.role, user.role) }}</span>
+        </span>
+      </div>
+      <form method="post" action="/logout">
+        {{ csrf_input() }}
+        <button type="submit" class="btn-ghost btn-block">Log out</button>
+      </form>
+    </div>
+  </aside>
+  {% else %}
+  <header class="public-header">
+    <span class="brand">
+      <svg class="brand-mark" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span>Northgate Logistics <span class="brand-sub">SOC console</span></span>
+    </span>
   </header>
-  <main>
+  {% endif %}
+  <main id="content">
+    {% if user %}<p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>SOC console // {{ role_labels.get(user.role, user.role) }}</p>{% endif %}
     {% block content %}{% endblock %}
   </main>
+{% block scripts %}{% endblock %}
 </body>
 </html>

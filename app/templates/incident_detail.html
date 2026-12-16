@@ -6,108 +6,210 @@
    actions = list of action names this role can take now: triage, escalate, false_positive, take,
              resolve, close, reopen, soft_delete;
    severities = list of str #}
+{# Which forms appear comes only from `actions`, decided by the route. The status bar is display only. #}
 {% extends "base.html" %}
 {% block title %}Incident {{ incident.id }}{% endblock %}
 {% block content %}
-<h1>Incident {{ incident.id }}: {{ incident.title }}</h1>
-{% if incident.is_deleted %}<p><strong>This incident was deleted.</strong></p>{% endif %}
-<dl>
-  <dt>Status</dt><dd>{{ incident.status }}</dd>
-  <dt>Severity</dt><dd>{{ incident.severity }}</dd>
-  <dt>Category</dt><dd>{{ incident.category or "-" }}</dd>
-  <dt>Reporter</dt><dd>{{ incident.reporter_name }}</dd>
-  <dt>Owner</dt><dd>{{ incident.owner_name or "-" }}</dd>
-  <dt>Reported</dt><dd>{{ incident.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
-  <dt>Updated</dt><dd>{{ incident.updated_at.strftime("%Y-%m-%d %H:%M") }}</dd>
-</dl>
-<h2>Description</h2>
-<p>{{ incident.description }}</p>
-{% if incident.handoff_note %}<h2>Handoff note</h2><p>{{ incident.handoff_note }}</p>{% endif %}
+{%- set steps = ["new", "triaged", "escalated", "investigating", "resolved", "closed"] -%}
+{%- set current = steps.index(incident.status) if incident.status in steps else -1 -%}
 
-<h2>Notes</h2>
-<ul>
-  {% for n in notes %}<li>{{ n.created_at.strftime("%Y-%m-%d %H:%M") }}, {{ n.author_name }}: {{ n.body }}</li>
-  {% else %}<li>No notes.</li>{% endfor %}
-</ul>
+<div class="page-head">
+  <div>
+    <p class="case-id mono"><a href="/incidents">Incidents</a> / #{{ incident.id }}</p>
+    <h1 class="case-title">{{ incident.title }}</h1>
+    <div class="chip-row">
+      <span class="chip chip-{{ incident.status }}">{{ incident.status | replace("_", " ") }}</span>
+      <span class="chip chip-{{ incident.severity }}">{{ incident.severity }}</span>
+      {% if incident.is_deleted %}<span class="chip chip-deleted">Deleted</span>{% endif %}
+    </div>
+  </div>
+</div>
 
-{% if evidence %}
-<h2>Evidence</h2>
-<table>
-  <thead><tr><th>File</th><th>SHA-256</th><th>Bytes</th><th>Added</th></tr></thead>
-  <tbody>
-    {% for e in evidence %}
-    <tr><td>{{ e.filename }}</td><td><code>{{ e.sha256 }}</code></td><td>{{ e.size_bytes }}</td>
-        <td>{{ e.added_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+{% if incident.is_deleted %}
+<p class="alert">This incident was soft-deleted. It is hidden from normal work but kept in the database and the audit log.</p>
 {% endif %}
 
-{% if actions %}
-<h2>Actions</h2>
-{% if "triage" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/triage">
-  {{ csrf_input() }}
-  <p><label for="triage-note">Triage note</label><br>
-     <textarea id="triage-note" name="note" maxlength="5000" rows="3" required></textarea></p>
-  <button type="submit">Triage</button>
-</form>
-{% endif %}
-{% if "escalate" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/escalate">
-  {{ csrf_input() }}
-  <p><label for="esc-severity">Severity</label><br>
-     <select id="esc-severity" name="severity" required>
-       {% for s in severities %}<option value="{{ s }}"{% if s == incident.severity %} selected{% endif %}>{{ s }}</option>{% endfor %}
-     </select></p>
-  <p><label for="esc-category">Category</label><br>
-     <input id="esc-category" name="category" maxlength="50" value="{{ incident.category or '' }}" required></p>
-  <p><label for="esc-note">Handoff note</label><br>
-     <textarea id="esc-note" name="handoff_note" maxlength="2000" rows="3" required></textarea></p>
-  <button type="submit">Escalate to IR lead</button>
-</form>
-{% endif %}
-{% if "false_positive" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/false-positive">
-  {{ csrf_input() }}
-  <p><label for="fp-note">Why is this a false positive?</label><br>
-     <textarea id="fp-note" name="note" maxlength="5000" rows="3" required></textarea></p>
-  <button type="submit">Flag false positive</button>
-</form>
-{% endif %}
-{% if "take" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/take">
-  {{ csrf_input() }}
-  <button type="submit">Take this case</button>
-</form>
-{% endif %}
-{% if "resolve" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/resolve">
-  {{ csrf_input() }}
-  <p><label for="resolve-note">Resolution note</label><br>
-     <textarea id="resolve-note" name="note" maxlength="5000" rows="3" required></textarea></p>
-  <button type="submit">Resolve</button>
-</form>
-{% endif %}
-{% if "close" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/close">
-  {{ csrf_input() }}
-  <button type="submit">Close</button>
-</form>
-{% endif %}
-{% if "reopen" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/reopen">
-  {{ csrf_input() }}
-  <p><label for="reopen-reason">Reason for reopening</label><br>
-     <textarea id="reopen-reason" name="reason" maxlength="2000" rows="3" required></textarea></p>
-  <button type="submit">Reopen</button>
-</form>
-{% endif %}
-{% if "soft_delete" in actions %}
-<form method="post" action="/incidents/{{ incident.id }}/delete">
-  {{ csrf_input() }}
-  <button type="submit">Delete (soft)</button>
-</form>
-{% endif %}
-{% endif %}
+<ol class="stepper card" aria-label="Case status">
+  {% for s in steps %}
+  <li class="step{% if loop.index0 < current %} is-done{% elif loop.index0 == current %} is-current{% endif %}"{% if loop.index0 == current %} aria-current="step"{% endif %}>
+    <span class="step-dot" aria-hidden="true">{% if loop.index0 < current %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>
+    <span class="step-label">{{ s }}</span>
+  </li>
+  {% endfor %}
+  <li class="step step-side{% if incident.status == 'false_positive' %} is-current{% endif %}"{% if incident.status == 'false_positive' %} aria-current="step"{% endif %}>
+    <span class="step-dot" aria-hidden="true">&#8600;</span>
+    <span class="step-label">false positive</span>
+  </li>
+</ol>
+
+<div class="case-grid">
+  <div class="case-main">
+    <section class="card">
+      <h2>Details</h2>
+      <dl class="dl-plain">
+        <dt>Category</dt><dd>{{ incident.category or "-" }}</dd>
+        <dt>Reporter</dt><dd>{{ incident.reporter_name }}</dd>
+        <dt>Owner</dt><dd>{% if incident.owner_name %}{{ incident.owner_name }}{% else %}<span class="muted">Unassigned</span>{% endif %}</dd>
+        <dt>Reported</dt><dd class="mono">{{ incident.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+        <dt>Updated</dt><dd class="mono">{{ incident.updated_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+      </dl>
+      <h3>Description</h3>
+      <p class="prose">{{ incident.description }}</p>
+      {% if incident.handoff_note %}
+      <h3>Handoff note</h3>
+      <blockquote class="quote prose">{{ incident.handoff_note }}</blockquote>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Notes</h2>
+      <ol class="timeline">
+        {% for n in notes %}
+        <li>
+          <span class="avatar avatar-sm" aria-hidden="true">{{ n.author_name[:1] | upper }}</span>
+          <div>
+            <p class="timeline-meta"><strong>{{ n.author_name }}</strong> <span class="mono muted">{{ n.created_at.strftime("%Y-%m-%d %H:%M") }}</span></p>
+            <p class="prose">{{ n.body }}</p>
+          </div>
+        </li>
+        {% else %}
+        <li class="muted">No notes yet.</li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    {% if evidence %}
+    <section class="card card-flush">
+      <h2>Evidence</h2>
+      <p class="card-sub">File details and SHA-256 hashes only, so any change to a file shows.</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">File</th><th scope="col">SHA-256</th><th scope="col">Bytes</th><th scope="col">Added</th></tr></thead>
+        <tbody>
+          {% for e in evidence %}
+          <tr><td>{{ e.filename }}</td><td><code class="hash">{{ e.sha256 }}</code></td><td class="mono">{{ e.size_bytes }}</td>
+              <td class="mono nowrap">{{ e.added_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="case-side" aria-label="Actions">
+    <section class="card">
+      <h2>Actions</h2>
+      {% if not actions %}
+      <p class="muted">No actions are open to you at this status. This case is read-only for your role.</p>
+      {% endif %}
+
+      {% if "take" in actions %}
+      <div class="action">
+        <h3>Take this case</h3>
+        <p class="action-hint">You become the owner and it moves to investigating.</p>
+        <form method="post" action="/incidents/{{ incident.id }}/take">
+          {{ csrf_input() }}
+          <button type="submit" class="btn-block">Take this case</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "triage" in actions %}
+      <div class="action">
+        <h3>Triage</h3>
+        <form method="post" action="/incidents/{{ incident.id }}/triage">
+          {{ csrf_input() }}
+          <div class="field"><label for="triage-note">Triage note</label>
+            <textarea id="triage-note" name="note" maxlength="5000" rows="3" required></textarea></div>
+          <button type="submit">Triage</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "escalate" in actions %}
+      <div class="action">
+        <h3>Escalate to IR lead</h3>
+        <form method="post" action="/incidents/{{ incident.id }}/escalate">
+          {{ csrf_input() }}
+          <div class="field-row">
+            <div class="field"><label for="esc-severity">Severity</label>
+              <select id="esc-severity" name="severity" required>
+                {% for s in severities %}<option value="{{ s }}"{% if s == incident.severity %} selected{% endif %}>{{ s }}</option>{% endfor %}
+              </select></div>
+            <div class="field"><label for="esc-category">Category</label>
+              <input id="esc-category" name="category" maxlength="50" value="{{ incident.category or '' }}" required></div>
+          </div>
+          <div class="field"><label for="esc-note">Handoff note</label>
+            <textarea id="esc-note" name="handoff_note" maxlength="2000" rows="3" required></textarea></div>
+          <p class="action-hint warn">After you escalate, this case is read-only for you.</p>
+          <button type="submit">Escalate to IR lead</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "resolve" in actions %}
+      <div class="action">
+        <h3>Resolve</h3>
+        <form method="post" action="/incidents/{{ incident.id }}/resolve">
+          {{ csrf_input() }}
+          <div class="field"><label for="resolve-note">Resolution note</label>
+            <textarea id="resolve-note" name="note" maxlength="5000" rows="3" required></textarea></div>
+          <button type="submit">Resolve</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "close" in actions %}
+      <div class="action">
+        <h3>Close</h3>
+        <p class="action-hint">Closing is final until an IR lead reopens it.</p>
+        <form method="post" action="/incidents/{{ incident.id }}/close">
+          {{ csrf_input() }}
+          <button type="submit">Close</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "reopen" in actions %}
+      <div class="action">
+        <h3>Reopen</h3>
+        <form method="post" action="/incidents/{{ incident.id }}/reopen">
+          {{ csrf_input() }}
+          <div class="field"><label for="reopen-reason">Reason for reopening</label>
+            <textarea id="reopen-reason" name="reason" maxlength="2000" rows="3" required></textarea></div>
+          <button type="submit">Reopen</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "false_positive" in actions %}
+      <div class="action">
+        <h3>Flag false positive</h3>
+        <form method="post" action="/incidents/{{ incident.id }}/false-positive">
+          {{ csrf_input() }}
+          <div class="field"><label for="fp-note">Why is this a false positive?</label>
+            <textarea id="fp-note" name="note" maxlength="5000" rows="3" required></textarea></div>
+          <button type="submit" class="btn-ghost">Flag false positive</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "soft_delete" in actions %}
+      <div class="action action-danger">
+        <h3>Delete (soft)</h3>
+        <p class="action-hint">Hides the case from normal work. The row stays in the database and the audit log records who did it.</p>
+        <details>
+          <summary class="btn btn-danger">Delete this case…</summary>
+          <form method="post" action="/incidents/{{ incident.id }}/delete" class="confirm">
+            {{ csrf_input() }}
+            <p>Delete incident #{{ incident.id }}?</p>
+            <button type="submit" class="btn-danger">Yes, delete (soft)</button>
+          </form>
+        </details>
+      </div>
+      {% endif %}
+    </section>
+  </aside>
+</div>
 {% endblock %}

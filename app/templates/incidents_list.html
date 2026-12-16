@@ -1,23 +1,46 @@
 {# Data: user = {name, role}; incidents = list of {id, title, status, severity, created_at, owner_name, is_deleted} #}
+{# The "Report incident" button appears only when the route's nav list already offers that page. The route still checks the role. #}
 {% extends "base.html" %}
 {% block title %}Incidents{% endblock %}
 {% block content %}
-<h1>Incidents</h1>
-<table>
-  <thead><tr><th>ID</th><th>Title</th><th>Status</th><th>Severity</th><th>Owner</th><th>Reported</th></tr></thead>
+{%- set can_report = nav | selectattr("url", "equalto", "/incidents/new") | list | length > 0 -%}
+<div class="page-head">
+  <div>
+    <h1>Incidents</h1>
+    <p class="page-sub">{{ incidents | length }} {{ "incident" if incidents | length == 1 else "incidents" }} shown</p>
+  </div>
+  {% if can_report %}<a class="btn btn-primary" href="/incidents/new">Report incident</a>{% endif %}
+</div>
+
+<div class="table-wrap">
+<table class="incident-table">
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Title</th>
+      <th scope="col">Status</th>
+      <th scope="col">Severity</th>
+      <th scope="col">Owner</th>
+      <th scope="col">Reported</th>
+    </tr>
+  </thead>
   <tbody>
     {% for i in incidents %}
-    <tr>
-      <td>{{ i.id }}</td>
-      <td><a href="/incidents/{{ i.id }}">{{ i.title }}</a>{% if i.is_deleted %} (deleted){% endif %}</td>
-      <td>{{ i.status }}</td>
-      <td>{{ i.severity }}</td>
-      <td>{{ i.owner_name or "-" }}</td>
-      <td>{{ i.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <tr{% if i.is_deleted %} class="is-deleted"{% endif %}>
+      <td class="mono">#{{ i.id }}</td>
+      <td class="cell-title">
+        <a href="/incidents/{{ i.id }}">{{ i.title }}</a>
+        {% if i.is_deleted %}<span class="chip chip-deleted">Deleted</span>{% endif %}
+      </td>
+      <td><span class="chip chip-{{ i.status }}">{{ i.status | replace("_", " ") }}</span></td>
+      <td><span class="chip chip-{{ i.severity }}">{{ i.severity }}</span></td>
+      <td class="nowrap">{% if i.owner_name %}{{ i.owner_name }}{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+      <td class="mono nowrap">{{ i.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="6">No incidents.</td></tr>
+    <tr><td colspan="6" class="empty">No incidents to show.</td></tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}

@@ -1,20 +1,68 @@
 {# Data: user = {name, role}; severities = list of str #}
+{# Same fields as before: title, description, severity, category. Severity is a radio group; the first option is checked, as the old select was. #}
 {% extends "base.html" %}
 {% block title %}Report incident{% endblock %}
 {% block content %}
-<h1>Report an incident</h1>
-<form method="post" action="/incidents/new">
-  {{ csrf_input() }}
-  <p><label for="title">Title</label><br>
-     <input id="title" name="title" maxlength="200" required></p>
-  <p><label for="description">Description</label><br>
-     <textarea id="description" name="description" maxlength="5000" rows="6" required></textarea></p>
-  <p><label for="severity">Severity</label><br>
-     <select id="severity" name="severity" required>
-       {% for s in severities %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
-     </select></p>
-  <p><label for="category">Category (optional)</label><br>
-     <input id="category" name="category" maxlength="50"></p>
-  <button type="submit">Report</button>
-</form>
+<div class="page-head">
+  <div>
+    <p class="case-id mono"><a href="/incidents">Incidents</a> / New</p>
+    <h1>Report an incident</h1>
+    <p class="page-sub">The case starts as New with you as the reporter.</p>
+  </div>
+</div>
+
+<div class="case-grid">
+  <div class="case-main">
+    <form class="card report-form" method="post" action="/incidents/new">
+      {{ csrf_input() }}
+      <div class="field">
+        <label for="title">Title</label>
+        <input id="title" name="title" maxlength="200" required aria-describedby="title-hint"
+               placeholder="e.g. Phishing email reported by finance">
+        <p class="field-hint" id="title-hint">One line, up to 200 characters.</p>
+      </div>
+
+      <div class="field">
+        <label for="description">Description</label>
+        <textarea id="description" name="description" maxlength="5000" rows="7" required aria-describedby="desc-hint"
+                  placeholder="What was seen, where, and when. Hosts, IPs and file names help the IR lead."></textarea>
+        <p class="field-hint" id="desc-hint">Up to 5000 characters. Never paste passwords or other secrets.</p>
+      </div>
+
+      <fieldset class="field sev-group">
+        <legend>Severity</legend>
+        <div class="sev-options">
+          {% for s in severities %}
+          <label class="sev-option sev-{{ s }}">
+            <input type="radio" name="severity" value="{{ s }}" required{% if loop.first %} checked{% endif %}>
+            <span>{{ s }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <label for="category">Category <span class="optional">(optional)</span></label>
+        <input id="category" name="category" maxlength="50" aria-describedby="cat-hint" placeholder="e.g. phishing, malware, data leak">
+        <p class="field-hint" id="cat-hint">Up to 50 characters. You can set it later when you escalate.</p>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit">Report incident</button>
+        <a class="btn btn-ghost" href="/incidents">Cancel</a>
+      </div>
+    </form>
+  </div>
+
+  <aside class="case-side">
+    <section class="card" aria-labelledby="next-h">
+      <h2 id="next-h">What happens next</h2>
+      <ol class="next-steps">
+        <li><strong>New.</strong> The case is logged and the report is written to the audit log.</li>
+        <li><strong>Triage.</strong> Add a note confirming what you checked.</li>
+        <li><strong>Hand on or rule out.</strong> Serious cases go to an IR lead; harmless ones are flagged as false positives.</li>
+      </ol>
+    </section>
+  </aside>
+</div>
 {% endblock %}

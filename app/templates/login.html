@@ -2,14 +2,44 @@
 {% extends "base.html" %}
 {% block title %}Log in{% endblock %}
 {% block content %}
-<h1>Log in</h1>
-{% if error %}<p role="alert">{{ error }}</p>{% endif %}
-<form method="post" action="/login">
-  {{ csrf_input() }}
-  <p><label for="username">Username</label><br>
-     <input id="username" name="username" maxlength="64" autocomplete="username" required autofocus></p>
-  <p><label for="password">Password</label><br>
-     <input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required></p>
-  <button type="submit">Log in</button>
-</form>
+<div class="auth">
+  <section class="auth-intro">
+    <p class="eyebrow">// Security operations</p>
+    <p class="auth-pitch">Every alert gets an owner, a status and a history.</p>
+    <p class="auth-lead">Log incidents, hand serious ones to the IR lead, and review exactly who did what. Each role sees only the pages its job needs.</p>
+    <ul class="auth-facts">
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+        Passwords are stored as Argon2 hashes, never in plain text.
+      </li>
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        Sessions end after 8 hours.
+      </li>
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        Every sign-in is written to the audit log.
+      </li>
+    </ul>
+  </section>
+
+  <section class="card auth-card" aria-labelledby="login-title">
+    <h1 id="login-title">Log in</h1>
+    <p class="auth-hint">Use the account your administrator gave you.</p>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="/login">
+      {{ csrf_input() }}
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" maxlength="64" autocomplete="username" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn-block">Log in</button>
+    </form>
+    <p class="auth-foot">No account? Ask an administrator to create one.</p>
+  </section>
+</div>
 {% endblock %}

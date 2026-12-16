@@ -2,18 +2,52 @@
 {% extends "base.html" %}
 {% block title %}Users{% endblock %}
 {% block content %}
-<h1>User accounts</h1>
-<table>
-  <thead><tr><th>ID</th><th>Username</th><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th>Created</th></tr></thead>
+{%- set role_labels = {"l1_analyst": "L1 analyst", "ir_lead": "IR lead", "manager": "Manager / auditor", "admin": "Admin"} -%}
+{%- set active_n = users | selectattr("is_active") | list | length -%}
+<div class="page-head">
+  <div>
+    <h1>User accounts</h1>
+    <p class="page-sub">{{ users | length }} {{ "account" if users | length == 1 else "accounts" }}. Password hashes are never shown or sent to this page.</p>
+  </div>
+  <div class="chip-row">
+    <span class="chip chip-active">{{ active_n }} active</span>
+    <span class="chip chip-inactive">{{ users | length - active_n }} inactive</span>
+  </div>
+</div>
+
+<div class="table-wrap">
+<table class="user-table">
+  <thead>
+    <tr>
+      <th scope="col">User</th>
+      <th scope="col">Email</th>
+      <th scope="col">Role</th>
+      <th scope="col">Status</th>
+      <th scope="col">Created</th>
+    </tr>
+  </thead>
   <tbody>
     {% for u in users %}
-    <tr>
-      <td>{{ u.id }}</td><td>{{ u.username }}</td><td>{{ u.display_name }}</td><td>{{ u.email or "-" }}</td>
-      <td>{{ u.role }}</td><td>{{ "yes" if u.is_active else "no" }}</td>
-      <td>{{ u.created_at.strftime("%Y-%m-%d") }}</td>
+    <tr{% if not u.is_active %} class="is-inactive"{% endif %}>
+      <td>
+        <div class="user-cell">
+          <span class="avatar avatar-sm" aria-hidden="true">{{ (u.display_name or u.username)[:1] | upper }}</span>
+          <span>
+            <span class="actor">{{ u.display_name }}</span>
+            <span class="actor-role mono">{{ u.username }} · #{{ u.id }}</span>
+          </span>
+        </div>
+      </td>
+      <td class="mono">{{ u.email or "-" }}</td>
+      <td><span class="chip chip-role-{{ u.role }}">{{ role_labels.get(u.role, u.role) }}</span></td>
+      <td><span class="chip {{ 'chip-active' if u.is_active else 'chip-inactive' }}">{{ "Active" if u.is_active else "Inactive" }}</span></td>
+      <td class="mono nowrap">{{ u.created_at.strftime("%Y-%m-%d") }}</td>
     </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">No user accounts.</td></tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 {# TODO(backend teammate): "create user" form posting to /users, once the route is built. #}
 {% endblock %}
