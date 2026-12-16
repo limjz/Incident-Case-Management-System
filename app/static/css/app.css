@@ -335,3 +335,22 @@ details > summary::-webkit-details-marker { display: none; }
 .bar-closed { --c: #64748B; }
 .bar-false_positive { --c: #A8A29E; }
 @media (max-width: 520px) { .bar-row { grid-template-columns: 6.5rem 1fr 2.5rem; gap: .6rem; } }
+
+/* ---------- Audit log ---------- */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: 1rem; }
+.filter-bar[hidden] { display: none; }
+.segmented { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); }
+button.seg, button.seg[type="button"] {
+  min-height: 34px; padding: .3rem .95rem; border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--muted); font: 600 .82rem var(--font); box-shadow: none; cursor: pointer;
+}
+button.seg:hover { color: var(--text); }
+button.seg[aria-pressed="true"] { color: var(--accent-text); background: rgba(34, 211, 238, .12); border-color: rgba(34, 211, 238, .4); }
+.filter-count { font-size: .82rem; }
+.audit-table td { vertical-align: top; }
+.audit-table tr.is-denied td { background: rgba(244, 63, 94, .045); }
+.audit-table tr.is-denied td:first-child { box-shadow: inset 3px 0 0 var(--danger-line); }
+.actor { display: block; color: var(--text); }
+.actor-role { display: block; font-size: .78rem; color: var(--muted); }
+.action-code { color: var(--accent-text); white-space: nowrap; }
+.audit-table code.detail { display: block; max-width: 34ch; white-space: pre-wrap; word-break: break-word; color: var(--text-2); }

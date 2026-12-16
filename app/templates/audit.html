@@ -1,25 +1,68 @@
 {# Data: user = {name, role};
    rows = list of {at, actor_role, actor_name, action, target_type, target_id, outcome, detail (JSON text or None)} #}
+{# Display only. The filter buttons hide rows already on the page; they do not query anything. Without JavaScript every row shows. #}
 {% extends "base.html" %}
 {% block title %}Audit log{% endblock %}
 {% block content %}
-<h1>Audit log (latest 200)</h1>
-<table>
-  <thead><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>Target</th><th>Outcome</th><th>Detail</th></tr></thead>
+{%- set role_labels = {"l1_analyst": "L1 analyst", "ir_lead": "IR lead", "manager": "Manager", "admin": "Admin"} -%}
+{%- set denied_n = rows | selectattr("outcome", "equalto", "denied") | list | length -%}
+<div class="page-head">
+  <div>
+    <h1>Audit log</h1>
+    <p class="page-sub">Latest {{ rows | length }} entries, newest first. Append-only: no account can edit or delete a row.</p>
+  </div>
+  <div class="chip-row">
+    <span class="chip chip-allowed">{{ rows | length - denied_n }} allowed</span>
+    <span class="chip chip-denied">{{ denied_n }} denied</span>
+  </div>
+</div>
+
+<div class="filter-bar" data-audit-filter hidden>
+  <span class="stat-label" id="filter-label">Show</span>
+  <div class="segmented" role="group" aria-labelledby="filter-label">
+    <button type="button" class="seg" data-show="all" aria-pressed="true">All</button>
+    <button type="button" class="seg" data-show="allowed" aria-pressed="false">Allowed</button>
+    <button type="button" class="seg" data-show="denied" aria-pressed="false">Denied</button>
+  </div>
+  <span class="muted filter-count" data-filter-count aria-live="polite"></span>
+</div>
+
+<div class="table-wrap">
+<table class="audit-table">
+  <thead>
+    <tr>
+      <th scope="col">When</th>
+      <th scope="col">Who</th>
+      <th scope="col">Action</th>
+      <th scope="col">Target</th>
+      <th scope="col">Outcome</th>
+      <th scope="col">Detail</th>
+    </tr>
+  </thead>
   <tbody>
     {% for r in rows %}
-    <tr>
-      <td>{{ r.at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
-      <td>{{ r.actor_name or "-" }}</td>
-      <td>{{ r.actor_role or "-" }}</td>
-      <td>{{ r.action }}</td>
-      <td>{{ r.target_type or "" }} {{ r.target_id if r.target_id is not none else "" }}</td>
-      <td>{{ r.outcome }}</td>
-      <td><code>{{ r.detail or "" }}</code></td>
+    <tr data-outcome="{{ r.outcome }}"{% if r.outcome == "denied" %} class="is-denied"{% endif %}>
+      <td class="mono nowrap">{{ r.at.strftime("%Y-%m-%d") }}<br><span class="muted">{{ r.at.strftime("%H:%M:%S") }}</span></td>
+      <td>
+        <span class="actor">{{ r.actor_name or "Unknown" }}</span>
+        <span class="actor-role">{{ role_labels.get(r.actor_role, r.actor_role) if r.actor_role else "No role" }}</span>
+      </td>
+      <td><code class="action-code">{{ r.action }}</code></td>
+      <td class="nowrap">
+        {%- if r.target_type == "incident" and r.target_id is not none -%}
+        <a href="/incidents/{{ r.target_id }}">Incident #{{ r.target_id }}</a>
+        {%- elif r.target_type -%}
+        <span class="muted">{{ r.target_type }}{% if r.target_id is not none %} #{{ r.target_id }}{% endif %}</span>
+        {%- else -%}<span class="muted">-</span>{%- endif -%}
+      </td>
+      <td><span class="chip chip-{{ r.outcome }}">{{ r.outcome }}</span></td>
+      <td>{% if r.detail %}<code class="detail">{{ r.detail }}</code>{% else %}<span class="muted">-</span>{% endif %}</td>
     </tr>
     {% else %}
-    <tr><td colspan="7">No audit rows.</td></tr>
+    <tr><td colspan="6" class="muted">No audit rows yet.</td></tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}
+{% block scripts %}<script src="/static/js/audit-filter.js" defer></script>{% endblock %}

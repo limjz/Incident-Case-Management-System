@@ -51,5 +51,6 @@
     {% if user %}<p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>SOC console // {{ role_labels.get(user.role, user.role) }}</p>{% endif %}
     {% block content %}{% endblock %}
   </main>
+{% block scripts %}{% endblock %}
 </body>
 </html>
