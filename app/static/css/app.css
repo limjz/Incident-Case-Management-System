@@ -362,3 +362,28 @@ button.seg[aria-pressed="true"] { color: var(--accent-text); background: rgba(34
 .chip-role-ir_lead { color: #67E8F9; background: rgba(34, 211, 238, .14); }
 .chip-role-manager { color: #F5D0FE; background: rgba(232, 121, 249, .13); }
 .chip-role-admin { color: #FDBA74; background: rgba(251, 146, 60, .14); }
+
+/* ---------- Report form ---------- */
+.report-form { margin: 0; }
+.report-form input, .report-form textarea { max-width: none; }
+.field-hint { margin: .35rem 0 0; font-size: .8rem; color: var(--muted); }
+.optional { text-transform: none; letter-spacing: 0; font-weight: 400; }
+fieldset { margin: 0 0 1rem; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: .45rem; font: 600 .7rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sev-options { display: flex; flex-wrap: wrap; gap: .5rem; }
+label.sev-option {
+  --c: var(--accent-text); position: relative; margin: 0; display: inline-flex; align-items: center; min-height: 40px;
+  padding: 0 1rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); cursor: pointer;
+  font: 600 .78rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+label.sev-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label.sev-option:hover { color: var(--text); border-color: #3B5378; }
+label.sev-option:has(input:checked) { color: var(--c); border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 30%, transparent); }
+label.sev-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+label.sev-low { --c: #7DD3FC; }
+label.sev-medium { --c: #FDE047; }
+label.sev-high { --c: #FDBA74; }
+label.sev-critical { --c: #FDA4AF; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .5rem; }
+.next-steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .75rem; color: var(--text-2); font-size: .9rem; }
+.next-steps strong { color: var(--text); }
