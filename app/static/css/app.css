@@ -214,3 +214,23 @@ main ul:not([class]) li { margin-bottom: .5rem; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- Login ---------- */
+.auth { display: flex; flex-wrap: wrap; align-items: center; gap: 2.5rem 4rem; min-height: calc(100vh - 12rem); }
+.auth-intro { flex: 1 1 340px; max-width: 34rem; }
+.auth-pitch { margin: 0 0 1rem; font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; font-size: clamp(1.9rem, 4vw, 2.75rem); line-height: 1.1; color: #fff; text-shadow: 0 0 30px rgba(34, 211, 238, .35); }
+.auth-lead { font-size: 1.05rem; color: var(--text-2); max-width: 30rem; }
+.auth-facts { list-style: none; margin: 1.75rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .8rem; font-size: .9rem; color: var(--text-2); }
+.auth-facts li { display: flex; align-items: center; gap: .65rem; }
+.auth-facts svg { flex: none; color: var(--accent); }
+.auth-card { flex: 1 1 340px; max-width: 26rem; padding: 2rem; margin: 0; }
+.auth-card h1 { font-size: 1.75rem; margin-bottom: .35rem; }
+.auth-hint { color: var(--muted); font-size: .9rem; }
+.auth-card form { margin: 1.25rem 0 0; }
+.auth-card input { max-width: none; }
+.auth-card [role="alert"] { margin: 1rem 0 0; }
+.auth-foot { margin: 1.25rem 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
+@media (max-width: 820px) {
+  .auth { min-height: 0; gap: 2rem; }
+  .auth-card { order: -1; max-width: none; padding: 1.5rem; }
+}
