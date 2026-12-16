@@ -354,3 +354,11 @@ button.seg[aria-pressed="true"] { color: var(--accent-text); background: rgba(34
 .actor-role { display: block; font-size: .78rem; color: var(--muted); }
 .action-code { color: var(--accent-text); white-space: nowrap; }
 .audit-table code.detail { display: block; max-width: 34ch; white-space: pre-wrap; word-break: break-word; color: var(--text-2); }
+
+/* ---------- Users ---------- */
+.user-cell { display: flex; align-items: center; gap: .7rem; }
+.user-table tr.is-inactive td { opacity: .55; }
+.chip-role-l1_analyst { color: #C7D2FE; background: rgba(129, 140, 248, .14); }
+.chip-role-ir_lead { color: #67E8F9; background: rgba(34, 211, 238, .14); }
+.chip-role-manager { color: #F5D0FE; background: rgba(232, 121, 249, .13); }
+.chip-role-admin { color: #FDBA74; background: rgba(251, 146, 60, .14); }
