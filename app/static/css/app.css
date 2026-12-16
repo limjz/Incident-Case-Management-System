@@ -387,3 +387,19 @@ label.sev-critical { --c: #FDA4AF; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .5rem; }
 .next-steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .75rem; color: var(--text-2); font-size: .9rem; }
 .next-steps strong { color: var(--text); }
+
+/* ---------- Error page ---------- */
+.error-wrap { display: flex; justify-content: center; padding: 3rem 0; }
+.error-card { --c: var(--accent); width: 100%; max-width: 34rem; text-align: center; padding: 2.5rem 2rem; border-color: color-mix(in srgb, var(--c) 40%, var(--line)); }
+.error-card::before { border-color: var(--c); }
+.error-deny { --c: #F43F5E; }
+.error-warn { --c: #FBBF24; }
+.error-fail { --c: #FB923C; }
+.error-code {
+  margin: 0 0 .5rem; font-size: 4.5rem; font-weight: 600; line-height: 1; letter-spacing: .04em;
+  color: var(--c); text-shadow: 0 0 28px color-mix(in srgb, var(--c) 55%, transparent);
+}
+.error-card h1 { margin: 0 0 .6rem; }
+.error-msg { margin: 0 auto 1rem; max-width: 28rem; color: var(--text-2); overflow-wrap: anywhere; }
+.error-ref { margin: 0 0 1.5rem; font-size: .75rem; letter-spacing: .1em; color: var(--muted); }
+.error-card .form-actions { justify-content: center; }

@@ -1,8 +1,26 @@
 {# Data: user = {name, role} or None; status = int; message = str (generic, safe to show) #}
+{# The heading is a fixed label per status code. The message comes from the server and stays generic. #}
 {% extends "base.html" %}
 {% block title %}Error {{ status }}{% endblock %}
 {% block content %}
-<h1>Error {{ status }}</h1>
-<p>{{ message }}</p>
-<p><a href="/">Back to the start</a></p>
+{%- set headings = {400: "Check your input", 401: "Sign in needed", 403: "Access denied", 404: "Page not found",
+    405: "Not allowed", 409: "Change not allowed", 501: "Not built yet", 500: "Something went wrong"} -%}
+{%- set tone = "deny" if status in (401, 403, 405, 409) else ("warn" if status in (400, 404, 501) else "fail") -%}
+{%- set can_list = user and (nav | selectattr("url", "equalto", "/incidents") | list | length > 0) -%}
+<section class="error-wrap">
+  <div class="card error-card error-{{ tone }}">
+    <p class="error-code mono" aria-hidden="true">{{ status }}</p>
+    <h1>{{ headings.get(status, "Something went wrong") }}</h1>
+    <p class="error-msg">{{ message }}</p>
+    <p class="error-ref mono">HTTP {{ status }}</p>
+    <div class="form-actions">
+      {% if user %}
+      <a class="btn btn-primary" href="/dashboard">Go to dashboard</a>
+      {% if can_list %}<a class="btn btn-ghost" href="/incidents">View incidents</a>{% endif %}
+      {% else %}
+      <a class="btn btn-primary" href="/login">Sign in</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
 {% endblock %}
