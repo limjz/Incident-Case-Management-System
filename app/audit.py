@@ -21,20 +21,19 @@ def _clean(value: Any) -> Any:
     return value
 
 
-def log_action(conn: "psycopg.Connection", user: "CurrentUser | None", action: str,
+def log_action(conn: "psycopg.Connection", user: "CurrentUser", action: str,
                target_id: int | None = None, detail: dict | None = None,
                outcome: str = "allowed") -> None:
-    """Insert one audit row in the caller's transaction.
+    """Write one audit row in the caller's transaction, through the database's log_event().
+
+    The database fills in who (app.user_id, set by get_conn(user)), their role and the time,
+    so a bug here cannot blame someone else. Do not log a soft delete: incident_delete() does.
 
     action is "<area>.<verb>", for example "incident.escalate"; the area becomes target_type.
     detail must never contain passwords, hashes or tokens; such keys are dropped anyway.
     """
     if outcome not in ("allowed", "denied"):
         raise ValueError("outcome must be 'allowed' or 'denied'")
-    conn.execute(
-        """INSERT INTO audit_log (actor_id, actor_role, action, target_type, target_id, outcome, detail)
-           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-        (user.id if user else None, user.role if user else None, action,
-         action.split(".", 1)[0], target_id, outcome,
-         Jsonb(_clean(detail)) if detail else None),
-    )
+    conn.execute("SELECT log_event(%s, %s, %s, %s, %s)",
+                 (action, action.split(".", 1)[0], target_id, outcome,
+                  Jsonb(_clean(detail)) if detail else None))

@@ -20,9 +20,11 @@ templates = Jinja2Templates(env=_env)
 NAV = [
     ("Dashboard", "/dashboard", {"l1_analyst", "ir_lead", "manager", "admin"}),
     ("Incidents", "/incidents", {"l1_analyst", "ir_lead", "manager"}),
-    ("Report incident", "/incidents/new", {"l1_analyst", "ir_lead"}),
+    ("Report incident", "/incidents/new", {"l1_analyst"}),
+    ("Approvals", "/approvals", {"manager"}),
     ("Audit log", "/audit", {"manager"}),
     ("Users", "/users", {"admin"}),
+    ("Change password", "/password", {"l1_analyst", "ir_lead", "manager", "admin"}),
 ]
 
 

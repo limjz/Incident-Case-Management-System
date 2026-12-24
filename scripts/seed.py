@@ -5,18 +5,19 @@
 Connects as the owner account. Every seeded user gets SEED_USER_PASSWORD (argon2-hashed).
 All data is fake: example.com emails, documentation IP ranges only.
 """
-import hashlib
 import random
 
 import psycopg
 from argon2 import PasswordHasher
 from faker import Faker
+from psycopg.types.json import Jsonb
 
 from scripts._env import load_env_file, owner_conninfo, require
 
 USERS = [
     ("admin1", "admin"),
     ("manager1", "manager"),
+    ("manager2", "manager"),      # a manager cannot approve a request about themselves
     ("ir.lead1", "ir_lead"),
     ("ir.lead2", "ir_lead"),
     ("l1.analyst1", "l1_analyst"),
@@ -54,40 +55,75 @@ def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int]) -
     for n in range(INCIDENT_COUNT):
         status = STATUSES[n % len(STATUSES)]
         severity = SEVERITIES[(n // len(STATUSES)) % len(SEVERITIES)]
-        reporter = rng.choice(analysts) if n % 5 else rng.choice(leads)
-        if status == "false_positive" and reporter in analysts:
-            severity = rng.choice(["low", "medium"])     # the L1 limit
+        reporter = rng.choice(analysts)                  # only L1 reports incidents
         category = rng.choice(CATEGORIES)
-        passed_escalation = status in ("escalated", "investigating", "resolved", "closed")
-        owner = rng.choice(leads) if status in ("investigating", "resolved", "closed") else None
+        ended = status in ("resolved", "closed", "false_positive")
+        # L1 may end only Low and Medium cases. An IR lead checked the other false positives.
+        escalated = (status in ("escalated", "investigating", "resolved", "closed")
+                     or status == "false_positive" and severity in ("high", "critical"))
+        owner = rng.choice(leads) if escalated and status != "escalated" else None
         handoff = (f"Handoff: {category} on host ws-{rng.randint(100, 999)}, "
-                   f"source {doc_ip(rng)}. {fake.sentence()}") if passed_escalation else None
-        soft_deleted = n in (13, 41)
+                   f"source {doc_ip(rng)}. {fake.sentence()}") if escalated else None
+        outcome = None
+        if status == "false_positive":
+            outcome = f"False positive: expected activity from {doc_ip(rng)}. {fake.sentence()}"
+        elif ended:
+            outcome = f"Contained and fixed: blocked {doc_ip(rng)}. {fake.sentence()}"
 
-        incident_id = conn.execute(
-            """INSERT INTO incidents (title, description, severity, category, status,
-                                      reporter_id, owner_id, handoff_note, created_at, deleted_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s,
-                       now() - make_interval(days => %s), CASE WHEN %s THEN now() END)
-               RETURNING id""",
-            (f"{category.capitalize()} alert from {doc_ip(rng)}",
-             f"{fake.paragraph(nb_sentences=3)} Seen from {doc_ip(rng)} to {doc_ip(rng)}.",
-             severity, category, status, reporter, owner, handoff,
-             rng.randint(0, 60), soft_deleted),
-        ).fetchone()[0]
+        age_hours = rng.randint(72, 60 * 24)             # every later time stays in the past
+        escalated_after = rng.randint(1, 12)
+        resolved_after = escalated_after + rng.randint(1, 48)
+        deleted = n in (13, 41)
 
+        incident_id, code = conn.execute(
+            """INSERT INTO incidents (title, description, severity, category, personal_data_involved,
+                                      status, reported_by, assigned_to, handoff_note,
+                                      resolution_summary, resolved_by,
+                                      reported_at, escalated_at, resolved_at, updated_at, deleted_at)
+               SELECT %(title)s, %(description)s, %(severity)s, %(category)s, %(personal)s,
+                      %(status)s, %(reporter)s, %(owner)s, %(handoff)s, %(outcome)s, %(resolver)s,
+                      t.reported, t.escalated, t.resolved,
+                      coalesce(t.resolved, t.escalated, t.reported),
+                      CASE WHEN %(deleted)s THEN now() END
+                 FROM (SELECT r.reported,
+                              r.reported + make_interval(hours => %(escalated_after)s::int) AS escalated,
+                              r.reported + make_interval(hours => %(resolved_after)s::int) AS resolved
+                         FROM (SELECT now() - make_interval(hours => %(age)s) AS reported) r) t
+            RETURNING id, incident_code""",
+            {
+                "title": f"{category.capitalize()} alert from {doc_ip(rng)}",
+                "description": f"{fake.paragraph(nb_sentences=3)} Seen from {doc_ip(rng)} to {doc_ip(rng)}.",
+                "severity": severity, "category": category, "personal": category == "data leak",
+                "status": status, "reporter": reporter, "owner": owner, "handoff": handoff,
+                "outcome": outcome, "resolver": (owner or reporter) if ended else None,
+                "age": age_hours, "escalated_after": escalated_after if escalated else None,
+                "resolved_after": resolved_after if ended else None, "deleted": deleted,
+            },
+        ).fetchone()
+
+        authors = [reporter, owner] if owner else [reporter]
         for _ in range(rng.randint(1, 3)):
             conn.execute(
                 "INSERT INTO incident_notes (incident_id, author_id, body) VALUES (%s, %s, %s)",
-                (incident_id, rng.choice([reporter] + leads), fake.sentence(nb_words=12)),
+                (incident_id, rng.choice(authors), fake.sentence(nb_words=12)),
             )
-        if passed_escalation and n % 3 == 0:
-            blob = fake.binary(length=rng.randint(200, 4000))
+        # High and critical cases need evidence before they are escalated. Some others have it too.
+        if escalated and (severity in ("high", "critical") or n % 3 == 0):
+            log_lines = "\n".join(
+                f"{doc_ip(rng)} -> {doc_ip(rng)} {rng.choice(['ALLOW', 'BLOCK'])} tcp/{rng.randint(1, 65535)}"
+                for _ in range(rng.randint(5, 40)))
             conn.execute(
-                """INSERT INTO evidence (incident_id, filename, sha256, size_bytes, added_by)
+                """INSERT INTO evidence (incident_id, filename, description, content, added_by)
                    VALUES (%s, %s, %s, %s, %s)""",
-                (incident_id, f"{fake.file_name(extension='pcap')}",
-                 hashlib.sha256(blob).hexdigest(), len(blob), rng.choice(leads)),
+                (incident_id, fake.file_name(extension="log"), "Synthetic firewall log extract",
+                 log_lines.encode(), reporter),
+            )
+        if deleted:      # the app's deletes are recorded by the database, so these are too
+            conn.execute(
+                """INSERT INTO audit_log (actor_id, actor_role, action, target_type, target_id, outcome, detail)
+                   VALUES (%s, 'ir_lead', 'incident.soft_delete', 'incident', %s, 'allowed', %s)""",
+                (owner or leads[0], incident_id,
+                 Jsonb({"incident_code": code, "reason": "Duplicate of another case (seed data)"})),
             )
     return INCIDENT_COUNT
 
