@@ -24,9 +24,6 @@ CREATE TABLE incidents (
     severity               varchar(10)   NOT NULL
                            CHECK (severity IN ('low', 'medium', 'high', 'critical')),
     category               varchar(50),
-    source                 varchar(20)   NOT NULL DEFAULT 'other'
-                           CHECK (source IN ('siem', 'edr', 'email', 'user_report', 'other')),
-    affected_asset         varchar(200),
     personal_data_involved boolean       NOT NULL DEFAULT false,   -- possible PDPA breach
     status                 varchar(20)   NOT NULL DEFAULT 'new'
                            CHECK (status IN ('new', 'triaged', 'escalated', 'investigating',
@@ -36,29 +33,20 @@ CREATE TABLE incidents (
     handoff_note           varchar(2000),
     resolution_summary     varchar(5000),
     resolved_by            integer       REFERENCES users(id),
-    -- Every time below except occurred_at is set by the database, never by the app.
-    occurred_at            timestamptz,
+    -- The database sets every time below. The time of every other step is in audit_log.
     reported_at            timestamptz   NOT NULL DEFAULT now(),
     escalated_at           timestamptz,
-    assigned_at            timestamptz,
     resolved_at            timestamptz,
-    closed_at              timestamptz,
     updated_at             timestamptz   NOT NULL DEFAULT now(),
-    deleted_at             timestamptz,                             -- soft delete, never erase
-    deleted_by             integer       REFERENCES users(id),
-    delete_reason          varchar(1000),
+    deleted_at             timestamptz,        -- soft delete, never erase. Who and why: audit_log
 
-    CONSTRAINT occurred_before_reported CHECK (occurred_at <= reported_at),
     CONSTRAINT escalated_is_complete CHECK (status <> 'escalated' OR
         (escalated_at IS NOT NULL AND category IS NOT NULL AND handoff_note IS NOT NULL)),
-    CONSTRAINT worked_case_has_owner CHECK (status NOT IN ('investigating', 'resolved', 'closed') OR
-        (assigned_to IS NOT NULL AND assigned_at IS NOT NULL)),
+    CONSTRAINT worked_case_has_owner CHECK (status NOT IN ('investigating', 'resolved', 'closed')
+        OR assigned_to IS NOT NULL),
     CONSTRAINT finished_case_is_resolved CHECK (
         (status IN ('resolved', 'closed', 'false_positive')) = (resolved_at IS NOT NULL)
-        AND num_nonnulls(resolved_at, resolved_by, resolution_summary) IN (0, 3)),
-    CONSTRAINT closed_at_matches_status CHECK (
-        (status IN ('closed', 'false_positive')) = (closed_at IS NOT NULL)),
-    CONSTRAINT delete_is_explained CHECK (num_nonnulls(deleted_at, deleted_by, delete_reason) IN (0, 3))
+        AND num_nonnulls(resolved_at, resolved_by, resolution_summary) IN (0, 3))
 );
 CREATE INDEX incidents_status_idx   ON incidents (status);
 CREATE INDEX incidents_reporter_idx ON incidents (reported_by);
@@ -157,6 +145,7 @@ DECLARE
     step   text    := OLD.status || '>' || NEW.status;
     result incidents%ROWTYPE := OLD;
     asked  incidents%ROWTYPE := NEW;
+    reason text;
 BEGIN
     IF actor IS NULL OR NOT (is_l1 OR is_ir) THEN
         RAISE EXCEPTION 'incidents change only through an analyst or IR lead'
@@ -169,9 +158,14 @@ BEGIN
     result.status := NEW.status;
 
     IF is_ir AND NEW.deleted_at IS NOT NULL AND NEW.status = OLD.status THEN     -- soft delete
-        result.delete_reason := NULLIF(btrim(NEW.delete_reason), '');
-        result.deleted_by    := actor;
-        result.deleted_at    := now();
+        reason := NULLIF(btrim(current_setting('app.delete_reason', true)), '');
+        IF reason IS NULL OR length(reason) > 1000 THEN
+            RAISE EXCEPTION 'a delete needs a reason, use incident_delete()' USING ERRCODE = 'check_violation';
+        END IF;
+        result.deleted_at := now();
+        -- Written here, not by the app, so a delete can never go unrecorded.
+        PERFORM public.log_event('incident.soft_delete', 'incident', OLD.id, 'allowed',
+            jsonb_build_object('incident_code', OLD.incident_code, 'reason', reason));
 
     ELSIF is_l1 AND step = 'new>triaged' THEN
         NULL;                                                                    -- status only
@@ -195,20 +189,16 @@ BEGIN
         result.resolution_summary := NULLIF(btrim(NEW.resolution_summary), '');
         result.resolved_by        := actor;
         result.resolved_at        := now();
-        result.closed_at          := now();
         IF step = 'escalated>false_positive' THEN
             result.assigned_to := actor;
-            result.assigned_at := now();
         END IF;
 
     ELSIF is_ir AND step = 'escalated>investigating' THEN                        -- take
         result.assigned_to := actor;
-        result.assigned_at := now();
 
     ELSIF is_ir AND step IN ('investigating>investigating', 'resolved>resolved')
           AND OLD.assigned_to <> actor AND NEW.assigned_to = actor THEN          -- take over
         result.assigned_to := actor;
-        result.assigned_at := now();
 
     ELSIF is_ir AND step = 'investigating>investigating' AND OLD.assigned_to = actor THEN
         result.severity               := NEW.severity;                           -- reassess
@@ -221,15 +211,13 @@ BEGIN
         result.resolved_at        := now();
 
     ELSIF is_ir AND step = 'resolved>closed' AND OLD.assigned_to = actor THEN
-        result.closed_at := now();
+        NULL;                                                                    -- status only
 
     ELSIF is_ir AND step IN ('closed>investigating', 'false_positive>investigating') THEN   -- reopen
         result.assigned_to        := actor;
-        result.assigned_at        := now();
         result.resolution_summary := NULL;      -- the earlier outcome stays in notes and audit_log
         result.resolved_by        := NULL;
         result.resolved_at        := NULL;
-        result.closed_at          := NULL;
 
     ELSE
         RAISE EXCEPTION 'incident %: % is not allowed here', OLD.id, step
@@ -239,17 +227,12 @@ BEGIN
     -- Columns the database stamps are ignored in the request. Anything else must match.
     asked.updated_at         := result.updated_at;
     asked.escalated_at       := result.escalated_at;
-    asked.assigned_at        := result.assigned_at;
     asked.assigned_to        := CASE WHEN NEW.assigned_to IS DISTINCT FROM OLD.assigned_to
                                           AND NEW.assigned_to IS DISTINCT FROM actor
                                      THEN NEW.assigned_to ELSE result.assigned_to END;
     asked.resolved_at        := result.resolved_at;
     asked.resolved_by        := result.resolved_by;
-    asked.closed_at          := result.closed_at;
     asked.deleted_at         := result.deleted_at;
-    asked.deleted_by         := result.deleted_by;
-    asked.delete_reason      := CASE WHEN result.deleted_at IS NULL THEN NEW.delete_reason
-                                     ELSE result.delete_reason END;
     asked.category           := NULLIF(btrim(NEW.category), '');
     asked.handoff_note       := NULLIF(btrim(NEW.handoff_note), '');
     asked.resolution_summary := CASE WHEN step LIKE '%>investigating' AND OLD.status <> 'investigating'
@@ -266,6 +249,21 @@ END;
 $$;
 CREATE TRIGGER incidents_guard BEFORE UPDATE ON incidents
     FOR EACH ROW EXECUTE FUNCTION incidents_guard();
+
+-- Soft delete with its reason. Runs with the caller's own rights, so the grants, the row rules
+-- and the trigger above still decide. Returns false if the case is missing or already deleted.
+CREATE FUNCTION incident_delete(p_incident_id integer, p_reason text) RETURNS boolean
+LANGUAGE plpgsql AS $$
+DECLARE
+    done boolean;
+BEGIN
+    PERFORM set_config('app.delete_reason', coalesce(p_reason, ''), true);
+    UPDATE public.incidents SET deleted_at = now() WHERE id = p_incident_id;
+    done := FOUND;
+    PERFORM set_config('app.delete_reason', '', true);
+    RETURN done;
+END;
+$$;
 
 -- Counts only, never incident content. Admin reads this instead of incidents.
 CREATE VIEW system_stats AS

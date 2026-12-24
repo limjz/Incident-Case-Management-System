@@ -46,7 +46,7 @@ Statuses: `new`, `triaged`, `escalated`, `investigating`, `resolved`, `closed`, 
 | resolve | the owner | investigating to resolved | note, saved as the resolution summary |
 | close | the owner | resolved to closed | none |
 | reopen | ir_lead | closed or false_positive to investigating | written reason, required. That lead becomes the owner |
-| soft-delete | ir_lead | any | written reason. Hides the case from L1 and managers, never erases the row, cannot be undone |
+| soft-delete | ir_lead | any | written reason. Goes through `incident_delete()`, where the database writes the audit row itself. Hides the case from L1 and managers, never erases the row, cannot be undone |
 
 After escalation the case is read-only for L1. `false_positive` is read-only for everyone until an IR lead reopens it. These rules live in `app/services/workflow.py` only. The database enforces them again with a trigger.
 

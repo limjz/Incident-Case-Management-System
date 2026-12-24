@@ -304,15 +304,15 @@ GRANT EXECUTE ON FUNCTION app_actor(), log_event(text, text, integer, text, json
 
 -- l1_analyst: the only account that creates incidents
 GRANT SELECT ON incidents, incident_notes, evidence TO app_l1_analyst;
-GRANT INSERT (title, description, severity, category, source, affected_asset, occurred_at,
-              personal_data_involved, reported_by) ON incidents TO app_l1_analyst;
+GRANT INSERT (title, description, severity, category, personal_data_involved, reported_by) ON incidents TO app_l1_analyst;
 GRANT UPDATE (status, severity, category, handoff_note, personal_data_involved, resolution_summary)
     ON incidents TO app_l1_analyst;
 
 -- ir_lead
 GRANT SELECT ON incidents, incident_notes, evidence TO app_ir_lead;
 GRANT UPDATE (status, assigned_to, severity, category, personal_data_involved, resolution_summary,
-              deleted_at, delete_reason) ON incidents TO app_ir_lead;
+              deleted_at) ON incidents TO app_ir_lead;
+GRANT EXECUTE ON FUNCTION incident_delete(integer, text) TO app_ir_lead;
 
 -- both: add notes and evidence, never change them
 GRANT INSERT (incident_id, author_id, body) ON incident_notes TO app_l1_analyst, app_ir_lead;
