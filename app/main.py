@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.audit import log_action
-from app.auth import SESSION_SECONDS, LoginRequired, current_user
+from app.auth import SESSION_SECONDS, LoginRequired, PasswordChangeRequired, current_user
 from app.config import get_settings
 from app.db import close_pools, get_conn
 from app.routes import audit, auth, dashboard, incidents, users
@@ -67,6 +67,7 @@ MESSAGES = {
     404: "Not found.",
     405: "Not allowed.",
     409: "That change is not allowed.",
+    413: "That file is too large. The limit is 5 MB.",
     501: "Not implemented yet.",
 }
 
@@ -85,6 +86,11 @@ async def login_required(request: Request, exc: LoginRequired):
     return RedirectResponse("/login", status_code=303)
 
 
+@app.exception_handler(PasswordChangeRequired)
+async def password_change_required(request: Request, exc: PasswordChangeRequired):
+    return RedirectResponse("/password", status_code=303)
+
+
 @app.exception_handler(StarletteHTTPException)
 async def http_error(request: Request, exc: StarletteHTTPException):
     return error_page(request, exc.status_code)
@@ -97,25 +103,36 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 @app.exception_handler(WorkflowError)
 async def workflow_error(request: Request, exc: WorkflowError):
-    # The action's transaction was rolled back; record the denied attempt in a new one.
-    user = current_user(request)
-    if user:
-        with get_conn(user) as conn:
-            log_action(conn, user, "workflow.denied", outcome="denied",
-                       detail={"path": request.url.path, "reason": str(exc)})
+    audit_denied(request, "workflow.denied", str(exc))
     return error_page(request, 409, str(exc))
 
 
-@app.exception_handler(psycopg.errors.InsufficientPrivilege)
-async def db_denied(request: Request, exc: psycopg.Error):
-    log.warning("database refused %s %s: %s", request.method, request.url.path, exc.diag.message_primary)
-    return error_page(request, 403)
+def audit_denied(request: Request, action: str, reason: str) -> None:
+    """The action's transaction was rolled back; record the denied attempt in a new one."""
+    user = current_user(request)
+    if user is None:
+        return
+    try:
+        with get_conn(user) as conn:
+            log_action(conn, user, action, outcome="denied",
+                       detail={"path": request.url.path, "reason": reason})
+    except psycopg.Error as e:      # for example, deactivated in the middle of this request
+        log.warning("could not audit %s on %s: %s", action, request.url.path, type(e).__name__)
 
 
-@app.exception_handler(psycopg.errors.CheckViolation)
-async def db_check(request: Request, exc: psycopg.Error):
-    log.warning("database check failed %s %s: %s", request.method, request.url.path, exc.diag.message_primary)
-    return error_page(request, 409)
+def db_refusal(status: int):
+    """Handler for a rule the database enforced: audit it, log it, show a generic message."""
+    async def handler(request: Request, exc: psycopg.Error):
+        reason = exc.diag.message_primary or type(exc).__name__
+        log.warning("database refused %s %s: %s", request.method, request.url.path, reason)
+        audit_denied(request, "database.denied", reason)
+        return error_page(request, status)
+    return handler
+
+
+app.add_exception_handler(psycopg.errors.InsufficientPrivilege, db_refusal(403))
+app.add_exception_handler(psycopg.errors.NoDataFound, db_refusal(404))
+app.add_exception_handler(psycopg.errors.CheckViolation, db_refusal(409))
 
 
 @app.exception_handler(Exception)
