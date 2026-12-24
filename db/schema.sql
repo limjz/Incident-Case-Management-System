@@ -10,11 +10,9 @@ CREATE TABLE users (
     role                 varchar(20)  NOT NULL
                          CHECK (role IN ('l1_analyst', 'ir_lead', 'manager', 'admin')),
     is_active            boolean      NOT NULL DEFAULT true,
-    must_change_password boolean      NOT NULL DEFAULT false,
+    must_change_password boolean      NOT NULL DEFAULT false,   -- admin chose the current password
     failed_logins        integer      NOT NULL DEFAULT 0 CHECK (failed_logins >= 0),
     locked_until         timestamptz,
-    -- Goes up when the role, password or active flag changes, so older sessions stop working.
-    token_version        integer      NOT NULL DEFAULT 1,
     created_at           timestamptz  NOT NULL DEFAULT now()
 );
 
@@ -93,10 +91,9 @@ CREATE INDEX evidence_incident_idx ON evidence (incident_id);
 -- Account changes that need a manager's approval (four-eyes rule).
 CREATE TABLE account_requests (
     id                integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    kind              varchar(20)   NOT NULL CHECK (kind IN ('activate', 'change_role', 'reset_password')),
+    kind              varchar(20)   NOT NULL CHECK (kind IN ('activate', 'change_role')),
     target_user_id    integer       NOT NULL REFERENCES users(id),
     new_role          varchar(20)   CHECK (new_role IN ('l1_analyst', 'ir_lead', 'manager', 'admin')),
-    new_password_hash varchar(255),                      -- cleared once decided
     reason            varchar(1000) NOT NULL CHECK (length(btrim(reason)) > 0),
     status            varchar(10)   NOT NULL DEFAULT 'pending'
                       CHECK (status IN ('pending', 'approved', 'rejected')),
@@ -105,7 +102,6 @@ CREATE TABLE account_requests (
     decided_by        integer       REFERENCES users(id),
     decided_at        timestamptz,
     CHECK ((kind = 'change_role') = (new_role IS NOT NULL)),
-    CHECK ((new_password_hash IS NOT NULL) = (kind = 'reset_password' AND status = 'pending')),
     CHECK ((status = 'pending') = (decided_at IS NULL) AND (decided_at IS NULL) = (decided_by IS NULL)),
     CHECK (requested_by <> target_user_id AND decided_by <> requested_by AND decided_by <> target_user_id)
 );

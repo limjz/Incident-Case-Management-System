@@ -63,11 +63,11 @@ $$;
 -- Login. app_login has no table access, only these four functions.
 CREATE FUNCTION auth_lookup(p_username text)
 RETURNS TABLE (id integer, username text, display_name text, role text, password_hash text,
-               is_active boolean, is_locked boolean, must_change_password boolean, token_version integer)
+               is_active boolean, is_locked boolean, must_change_password boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
     SELECT u.id, u.username::text, u.display_name::text, u.role::text, u.password_hash::text,
-           u.is_active, coalesce(u.locked_until > now(), false), u.must_change_password, u.token_version
+           u.is_active, coalesce(u.locked_until > now(), false), u.must_change_password
       FROM public.users u
      WHERE u.username = p_username;
 $$;
@@ -103,16 +103,17 @@ AS $$
      WHERE id = p_user_id AND is_active AND coalesce(locked_until <= now(), true);
 $$;
 
--- False once the account is deactivated or its role or password changed after login.
-CREATE FUNCTION auth_session_valid(p_user_id integer, p_token_version integer) RETURNS boolean
+-- False once the account is deactivated or its role changed after login.
+CREATE FUNCTION auth_session_valid(p_user_id integer, p_role text) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
     SELECT EXISTS (SELECT 1 FROM public.users
-                    WHERE id = p_user_id AND token_version = p_token_version AND is_active);
+                    WHERE id = p_user_id AND role = p_role AND is_active);
 $$;
 
 -- Account management. Admin has no direct write access to users. Changes that touch an
 -- ir_lead, manager or admin account wait for a manager; the rest apply at once.
+-- Admin cannot reset a password, because that would let them log in as that person.
 -- Each function returns 'done' or 'pending' and writes its own audit row.
 CREATE FUNCTION account_target(p_user_id integer) RETURNS public.users
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -134,13 +135,13 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION account_request(p_kind text, p_user_id integer, p_role text, p_hash text, p_reason text)
+CREATE FUNCTION account_request(p_kind text, p_user_id integer, p_role text, p_reason text)
 RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-    INSERT INTO public.account_requests (kind, target_user_id, new_role, new_password_hash, reason, requested_by)
-    VALUES (p_kind, p_user_id, p_role, p_hash, p_reason, public.app_actor());
+    INSERT INTO public.account_requests (kind, target_user_id, new_role, reason, requested_by)
+    VALUES (p_kind, p_user_id, p_role, p_reason, public.app_actor());
     PERFORM public.log_event('user.request_' || p_kind, 'user', p_user_id, 'allowed',
                              jsonb_strip_nulls(jsonb_build_object('new_role', p_role, 'reason', p_reason)));
     RETURN 'pending';
@@ -180,7 +181,7 @@ BEGIN
                              jsonb_build_object('role', p_role, 'reason', p_reason));
     result := 'done';
     IF p_role <> 'l1_analyst' THEN
-        result := public.account_request('activate', user_id, NULL, NULL, p_reason);
+        result := public.account_request('activate', user_id, NULL, p_reason);
     END IF;
     RETURN NEXT;
 END;
@@ -196,26 +197,7 @@ BEGIN
         RAISE EXCEPTION 'the user already has that role' USING ERRCODE = 'check_violation';
     END IF;
     -- Four roles, one unprivileged: every role change touches a privileged one.
-    RETURN public.account_request('change_role', p_user_id, p_role, NULL, p_reason);
-END;
-$$;
-
-CREATE FUNCTION account_reset_password(p_user_id integer, p_password_hash text, p_reason text) RETURNS text
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$
-DECLARE
-    target public.users%ROWTYPE := public.account_target(p_user_id);
-BEGIN
-    IF target.role <> 'l1_analyst' THEN
-        RETURN public.account_request('reset_password', p_user_id, NULL, p_password_hash, p_reason);
-    END IF;
-    UPDATE public.users
-       SET password_hash = p_password_hash, must_change_password = true, failed_logins = 0,
-           locked_until = NULL, token_version = token_version + 1
-     WHERE id = p_user_id;
-    PERFORM public.log_event('user.reset_password', 'user', p_user_id, 'allowed',
-                             jsonb_build_object('reason', p_reason));
-    RETURN 'done';
+    RETURN public.account_request('change_role', p_user_id, p_role, p_reason);
 END;
 $$;
 
@@ -229,9 +211,9 @@ BEGIN
         RAISE EXCEPTION 'the user is already active' USING ERRCODE = 'check_violation';
     END IF;
     IF target.role <> 'l1_analyst' THEN
-        RETURN public.account_request('activate', p_user_id, NULL, NULL, p_reason);
+        RETURN public.account_request('activate', p_user_id, NULL, p_reason);
     END IF;
-    UPDATE public.users SET is_active = true, token_version = token_version + 1 WHERE id = p_user_id;
+    UPDATE public.users SET is_active = true WHERE id = p_user_id;
     PERFORM public.log_event('user.activate', 'user', p_user_id, 'allowed',
                              jsonb_build_object('reason', p_reason));
     RETURN 'done';
@@ -248,7 +230,7 @@ BEGIN
     IF NOT target.is_active THEN
         RAISE EXCEPTION 'the user is already inactive' USING ERRCODE = 'check_violation';
     END IF;
-    UPDATE public.users SET is_active = false, token_version = token_version + 1 WHERE id = p_user_id;
+    UPDATE public.users SET is_active = false WHERE id = p_user_id;
     PERFORM public.log_event('user.deactivate', 'user', p_user_id, 'allowed',
                              jsonb_build_object('reason', p_reason));
     RETURN 'done';
@@ -275,17 +257,12 @@ BEGIN
     END IF;
     UPDATE public.account_requests
        SET status = CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END,
-           decided_by = actor, decided_at = now(), new_password_hash = NULL
+           decided_by = actor, decided_at = now()
      WHERE id = req.id;
     IF p_approve THEN
         UPDATE public.users
-           SET is_active            = is_active OR req.kind = 'activate',
-               role                 = coalesce(req.new_role, role),
-               password_hash        = coalesce(req.new_password_hash, password_hash),
-               must_change_password = must_change_password OR req.kind = 'reset_password',
-               failed_logins        = CASE WHEN req.kind = 'reset_password' THEN 0 ELSE failed_logins END,
-               locked_until         = CASE WHEN req.kind = 'reset_password' THEN NULL ELSE locked_until END,
-               token_version        = token_version + 1
+           SET is_active = is_active OR req.kind = 'activate',
+               role      = coalesce(req.new_role, role)
          WHERE id = req.target_user_id;
     END IF;
     PERFORM public.log_event(CASE WHEN p_approve THEN 'user.approve_' ELSE 'user.reject_' END || req.kind,
@@ -296,21 +273,19 @@ END;
 $$;
 
 -- Anyone may change their own password. The app checks the current one first.
-CREATE FUNCTION account_change_own_password(p_password_hash text) RETURNS integer
+CREATE FUNCTION account_change_own_password(p_password_hash text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-    actor   integer := public.app_actor();
-    version integer;
+    actor integer := public.app_actor();
 BEGIN
     IF actor IS NULL THEN
         RAISE EXCEPTION 'no active user for this account' USING ERRCODE = 'insufficient_privilege';
     END IF;
     UPDATE public.users
-       SET password_hash = p_password_hash, must_change_password = false, token_version = token_version + 1
-     WHERE id = actor RETURNING token_version INTO version;
+       SET password_hash = p_password_hash, must_change_password = false
+     WHERE id = actor;
     PERFORM public.log_event('user.change_own_password', 'user', actor, 'allowed', NULL);
-    RETURN version;     -- the app stores it in the session, so this login keeps working
 END;
 $$;
 
@@ -319,7 +294,7 @@ $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION auth_lookup(text), auth_record_failure(text), auth_record_success(integer),
-                          auth_session_valid(integer, integer) TO app_login;
+                          auth_session_valid(integer, text) TO app_login;
 
 GRANT EXECUTE ON FUNCTION app_actor(), log_event(text, text, integer, text, jsonb),
                           account_change_own_password(text)
@@ -354,12 +329,9 @@ GRANT SELECT (id, username, email, display_name, role, is_active, must_change_pa
 GRANT SELECT ON system_stats TO app_admin;
 GRANT EXECUTE ON FUNCTION account_create(text, text, text, text, text, text),
                           account_set_role(integer, text, text),
-                          account_reset_password(integer, text, text),
                           account_activate(integer, text), account_deactivate(integer, text) TO app_admin;
 
--- requests, without the waiting password hash
-GRANT SELECT (id, kind, target_user_id, new_role, reason, status, requested_by, requested_at,
-              decided_by, decided_at) ON account_requests TO app_manager, app_admin;
+GRANT SELECT ON account_requests TO app_manager, app_admin;
 
 -- Names on the case, audit and approval pages. The manager also sees the current role and state
 -- of the account a request is about.
