@@ -323,8 +323,9 @@ GRANT INSERT (incident_id, filename, description, content, added_by) ON evidence
 GRANT SELECT ON incidents, incident_notes, evidence, audit_log TO app_manager;
 GRANT EXECUTE ON FUNCTION account_decide(integer, boolean) TO app_manager;
 
--- admin: accounts and counts only, never incident content or password hashes
-GRANT SELECT (id, username, email, display_name, role, is_active, must_change_password, locked_until, created_at)
+-- admin: accounts and counts only, never incident content or password hashes. must_change_password
+-- is left out because it shows whose first password, which admin knows, still works.
+GRANT SELECT (id, username, email, display_name, role, is_active, locked_until, created_at)
     ON users TO app_admin;
 GRANT SELECT ON system_stats TO app_admin;
 GRANT EXECUTE ON FUNCTION account_create(text, text, text, text, text, text),
