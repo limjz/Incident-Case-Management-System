@@ -343,7 +343,15 @@ button.seg[aria-pressed="true"] { color: var(--text); background: var(--panel-ra
 .user-table tr.is-inactive td { opacity: .55; }
 .chip-role-l1_analyst, .chip-role-ir_lead, .chip-role-manager, .chip-role-admin { color: var(--text-2); background: rgba(150, 160, 175, .12); }
 
+.manage { margin-top: .75rem; width: 11rem; }
+.manage form { margin: 0 0 1rem; }
+.manage input, .manage select { margin-bottom: .6rem; }
+
+/* ---------- Change password ---------- */
+.password-form label { display: block; }
+
 /* ---------- Report form ---------- */
+label.check { display: inline-flex; align-items: center; gap: .5rem; margin: 0; color: var(--text-2); cursor: pointer; }
 .report-form { margin: 0; }
 .report-form input, .report-form textarea { max-width: none; }
 .field-hint { margin: .35rem 0 0; font-size: .8rem; color: var(--muted); }

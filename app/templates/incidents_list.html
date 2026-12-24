@@ -1,4 +1,4 @@
-{# Data: user = {name, role}; incidents = list of {id, title, status, severity, created_at, owner_name, is_deleted} #}
+{# Data: user = {name, role}; incidents = list of {id, incident_code, title, status, severity, reported_at, owner_name, is_deleted} #}
 {# The "Report incident" button appears only when the route's nav list already offers that page. The route still checks the role. #}
 {% extends "base.html" %}
 {% block title %}Incidents{% endblock %}
@@ -16,7 +16,7 @@
 <table class="incident-table">
   <thead>
     <tr>
-      <th scope="col">ID</th>
+      <th scope="col">Case</th>
       <th scope="col">Title</th>
       <th scope="col">Status</th>
       <th scope="col">Severity</th>
@@ -27,7 +27,7 @@
   <tbody>
     {% for i in incidents %}
     <tr{% if i.is_deleted %} class="is-deleted"{% endif %}>
-      <td class="mono">#{{ i.id }}</td>
+      <td class="mono nowrap">{{ i.incident_code }}</td>
       <td class="cell-title">
         <a href="/incidents/{{ i.id }}">{{ i.title }}</a>
         {% if i.is_deleted %}<span class="chip chip-deleted">Deleted</span>{% endif %}
@@ -35,7 +35,7 @@
       <td><span class="chip chip-{{ i.status }}">{{ i.status | replace("_", " ") }}</span></td>
       <td><span class="chip chip-{{ i.severity }}">{{ i.severity }}</span></td>
       <td class="nowrap">{% if i.owner_name %}{{ i.owner_name }}{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
-      <td class="mono nowrap">{{ i.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td class="mono nowrap">{{ i.reported_at.strftime("%Y-%m-%d %H:%M") }}</td>
     </tr>
     {% else %}
     <tr><td colspan="6" class="empty">No incidents to show.</td></tr>

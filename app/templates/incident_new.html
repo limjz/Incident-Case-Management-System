@@ -1,5 +1,5 @@
 {# Data: user = {name, role}; severities = list of str #}
-{# Same fields as before: title, description, severity, category. Severity is a radio group; the first option is checked, as the old select was. #}
+{# Fields: title, description, severity, category, personal_data_involved. Severity is a radio group; the first option is checked, as the old select was. #}
 {% extends "base.html" %}
 {% block title %}Report incident{% endblock %}
 {% block content %}
@@ -47,6 +47,11 @@
         <p class="field-hint" id="cat-hint">Up to 50 characters. You can set it later when you escalate.</p>
       </div>
 
+      <div class="field">
+        <label class="check"><input type="checkbox" name="personal_data_involved" value="true"> Personal data may be involved</label>
+        <p class="field-hint">Tick this if customer or staff details could have leaked. It may need a PDPA breach report.</p>
+      </div>
+
       <div class="form-actions">
         <button type="submit">Report incident</button>
         <a class="btn btn-ghost" href="/incidents">Cancel</a>
@@ -60,7 +65,8 @@
       <ol class="next-steps">
         <li><strong>New.</strong> The case is logged and the report is written to the audit log.</li>
         <li><strong>Triage.</strong> Add a note confirming what you checked.</li>
-        <li><strong>Hand on or rule out.</strong> Serious cases go to an IR lead; harmless ones are flagged as false positives.</li>
+        <li><strong>Add evidence.</strong> High and critical cases need at least one file before you can escalate.</li>
+        <li><strong>Hand on or rule out.</strong> Serious cases go to an IR lead. You can flag low and medium cases as false positives yourself.</li>
       </ol>
     </section>
   </aside>
