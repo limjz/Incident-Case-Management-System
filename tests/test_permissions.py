@@ -11,29 +11,40 @@ pytestmark = needs_db
 
 ALL = set(ROLES)
 VIEW = {"l1_analyst", "ir_lead", "manager"}
-REPORT = {"l1_analyst", "ir_lead"}
+L1 = {"l1_analyst"}
+WORKERS = {"l1_analyst", "ir_lead"}
 MISSING = 999999
 
 GET_ROUTES = [
     ("/", ALL),
     ("/dashboard", ALL),
     ("/incidents", VIEW),
-    ("/incidents/new", REPORT),
+    ("/incidents/new", L1),
     (f"/incidents/{MISSING}", VIEW),     # allowed roles get 404, others 403
+    (f"/incidents/{MISSING}/evidence/1", VIEW),
     ("/audit", {"manager"}),
     ("/users", {"admin"}),
+    ("/approvals", {"manager"}),
+    ("/password", ALL),
 ]
 POST_ROUTES = [
-    ("/incidents/new", REPORT),
-    (f"/incidents/{MISSING}/triage", REPORT),
-    (f"/incidents/{MISSING}/escalate", {"l1_analyst"}),
-    (f"/incidents/{MISSING}/false-positive", REPORT),
+    ("/incidents/new", L1),
+    (f"/incidents/{MISSING}/triage", L1),
+    (f"/incidents/{MISSING}/evidence", WORKERS),
+    (f"/incidents/{MISSING}/escalate", L1),
+    (f"/incidents/{MISSING}/false-positive", WORKERS),
     (f"/incidents/{MISSING}/take", {"ir_lead"}),
+    (f"/incidents/{MISSING}/take-over", {"ir_lead"}),
     (f"/incidents/{MISSING}/resolve", {"ir_lead"}),
     (f"/incidents/{MISSING}/close", {"ir_lead"}),
     (f"/incidents/{MISSING}/reopen", {"ir_lead"}),
     (f"/incidents/{MISSING}/delete", {"ir_lead"}),
     ("/users", {"admin"}),
+    (f"/users/{MISSING}/role", {"admin"}),
+    (f"/users/{MISSING}/activate", {"admin"}),
+    (f"/users/{MISSING}/deactivate", {"admin"}),
+    (f"/approvals/{MISSING}", {"manager"}),
+    ("/password", ALL),
     ("/logout", ALL),
 ]
 
@@ -63,7 +74,7 @@ def test_post(client, login, path, role, allowed):
         assert r.status_code == 303
         assert client.get("/dashboard", follow_redirects=False).headers["location"] == "/login"
     else:
-        assert r.status_code in (400, 409, 501), r.status_code
+        assert r.status_code in (400, 409), r.status_code
 
 
 @pytest.mark.parametrize("path", [p for p, _ in GET_ROUTES])
@@ -130,9 +141,14 @@ def test_report_triage_escalate_flow(client, login, users):
     incident_id = int(path.rsplit("/", 1)[1])
     assert client.post(f"{path}/triage", data={"csrf_token": token, "note": "looks real"},
                        follow_redirects=False).status_code == 303
-    assert client.post(f"{path}/escalate", data={"csrf_token": token, "severity": "high",
-                                                 "category": "phishing", "handoff_note": "IR please"},
+    escalation = {"csrf_token": token, "severity": "high", "category": "phishing",
+                  "handoff_note": "IR please"}
+    assert client.post(f"{path}/escalate", data=escalation,
+                       follow_redirects=False).status_code == 409      # high needs evidence first
+    assert client.post(f"{path}/evidence", data={"csrf_token": token, "description": "mail headers"},
+                       files={"file": ("mail.txt", b"From: a@example.com")},
                        follow_redirects=False).status_code == 303
+    assert client.post(f"{path}/escalate", data=escalation, follow_redirects=False).status_code == 303
     page = client.get(path).text
     assert "escalated" in page and "/escalate" not in page          # no actions left for L1
     assert client.post(f"{path}/false-positive", data={"csrf_token": token, "note": "x"},
@@ -141,7 +157,7 @@ def test_report_triage_escalate_flow(client, login, users):
         actions = [r["action"] for r in conn.execute(
             "SELECT action FROM audit_log WHERE target_id = %s AND target_type = 'incident' "
             "ORDER BY id", (incident_id,))]
-    assert actions == ["incident.report", "incident.triage", "incident.escalate"]
+    assert actions == ["incident.report", "incident.triage", "incident.add_evidence", "incident.escalate"]
 
 
 def test_output_is_escaped(client, login):

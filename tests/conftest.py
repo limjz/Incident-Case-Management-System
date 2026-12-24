@@ -53,9 +53,10 @@ def seed_password() -> str:
 
 @pytest.fixture(scope="session")
 def users(seed_password) -> dict[str, CurrentUser]:
-    """One seeded CurrentUser per role, plus the second analyst."""
+    """One seeded CurrentUser per role, plus the second analyst and the second IR lead."""
     result = {role: authenticate(name, seed_password) for role, name in USERNAMES.items()}
     result["l1_analyst_2"] = authenticate("l1.analyst2", seed_password)
+    result["ir_lead_2"] = authenticate("ir.lead2", seed_password)
     return result
 
 
@@ -79,11 +80,15 @@ def client():
 
 @pytest.fixture
 def login(client, seed_password):
-    """login(role) -> CSRF token for that session. The client keeps the session cookie."""
-    def _login(role: str) -> str:
+    """login(role) or login(username, password) -> CSRF token for that session.
+
+    The client keeps the session cookie. Any earlier session is dropped first.
+    """
+    def _login(name: str, password: str = seed_password) -> str:
+        client.cookies.clear()
         token = csrf_from(client.get("/login").text)
-        r = client.post("/login", data={"csrf_token": token, "username": USERNAMES[role],
-                                        "password": seed_password}, follow_redirects=False)
-        assert r.status_code == 303, f"login as {role} failed: {r.status_code}"
+        r = client.post("/login", data={"csrf_token": token, "username": USERNAMES.get(name, name),
+                                        "password": password}, follow_redirects=False)
+        assert r.status_code == 303, f"login as {name} failed: {r.status_code}"
         return csrf_from(client.get("/dashboard").text)   # logout form carries the new token
     return _login
