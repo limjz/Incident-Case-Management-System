@@ -12,14 +12,18 @@ ALTER TABLE evidence       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evidence       FORCE  ROW LEVEL SECURITY;
 
 -- incidents ----------------------------------------------------------------
--- L1 sees only what they reported, and changes it only until it is escalated or closed.
+-- L1 sees the L1 pool (nobody picked it up yet) and the cases they picked up themselves.
+-- A case is changed only until it is escalated or ended. The trigger allows only pick up from the pool.
 CREATE POLICY l1_select ON incidents FOR SELECT TO app_l1_analyst
-    USING (reported_by = (SELECT app_actor()) AND deleted_at IS NULL);
+    USING ((SELECT app_actor()) IS NOT NULL AND deleted_at IS NULL
+           AND (picked_up_by IS NULL OR picked_up_by = (SELECT app_actor())));
 CREATE POLICY l1_insert ON incidents FOR INSERT TO app_l1_analyst
-    WITH CHECK (reported_by = (SELECT app_actor()) AND status = 'new' AND deleted_at IS NULL);
+    WITH CHECK (reported_by = (SELECT app_actor()) AND status = 'new' AND picked_up_by IS NULL
+                AND deleted_at IS NULL);
 CREATE POLICY l1_update ON incidents FOR UPDATE TO app_l1_analyst
-    USING (reported_by = (SELECT app_actor()) AND deleted_at IS NULL AND status IN ('new', 'triaged'))
-    WITH CHECK (reported_by = (SELECT app_actor()) AND deleted_at IS NULL);
+    USING ((SELECT app_actor()) IS NOT NULL AND deleted_at IS NULL AND status IN ('new', 'triaged')
+           AND (picked_up_by IS NULL OR picked_up_by = (SELECT app_actor())))
+    WITH CHECK (deleted_at IS NULL AND (picked_up_by IS NULL OR picked_up_by = (SELECT app_actor())));
 
 -- IR lead sees everything, soft-deleted rows included. The trigger limits what each step changes.
 CREATE POLICY ir_select ON incidents FOR SELECT TO app_ir_lead
@@ -45,7 +49,7 @@ CREATE POLICY notes_select ON incident_notes FOR SELECT TO app_l1_analyst, app_i
 CREATE POLICY notes_insert_l1 ON incident_notes FOR INSERT TO app_l1_analyst
     WITH CHECK (author_id = (SELECT app_actor())
                 AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = incident_notes.incident_id
-                                AND i.status IN ('new', 'triaged')));
+                                AND i.picked_up_by = (SELECT app_actor()) AND i.status IN ('new', 'triaged')));
 CREATE POLICY notes_insert_ir ON incident_notes FOR INSERT TO app_ir_lead
     WITH CHECK (author_id = (SELECT app_actor())
                 AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = incident_notes.incident_id
@@ -57,7 +61,7 @@ CREATE POLICY evidence_select ON evidence FOR SELECT TO app_l1_analyst, app_ir_l
 CREATE POLICY evidence_insert_l1 ON evidence FOR INSERT TO app_l1_analyst
     WITH CHECK (added_by = (SELECT app_actor())
                 AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = evidence.incident_id
-                                AND i.status IN ('new', 'triaged')));
+                                AND i.picked_up_by = (SELECT app_actor()) AND i.status IN ('new', 'triaged')));
 CREATE POLICY evidence_insert_ir ON evidence FOR INSERT TO app_ir_lead
     WITH CHECK (added_by = (SELECT app_actor())
                 AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = evidence.incident_id

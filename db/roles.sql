@@ -305,7 +305,7 @@ GRANT EXECUTE ON FUNCTION app_actor(), log_event(text, text, integer, text, json
 -- l1_analyst: the only account that creates incidents
 GRANT SELECT ON incidents, incident_notes, evidence TO app_l1_analyst;
 GRANT INSERT (title, description, severity, category, personal_data_involved, reported_by) ON incidents TO app_l1_analyst;
-GRANT UPDATE (status, severity, category, handoff_note, personal_data_involved, resolution_summary)
+GRANT UPDATE (status, picked_up_by, severity, category, handoff_note, personal_data_involved, resolution_summary)
     ON incidents TO app_l1_analyst;
 
 -- ir_lead

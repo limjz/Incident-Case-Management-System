@@ -28,8 +28,9 @@ CREATE TABLE incidents (
     status                 varchar(20)   NOT NULL DEFAULT 'new'
                            CHECK (status IN ('new', 'triaged', 'escalated', 'investigating',
                                              'resolved', 'closed', 'false_positive')),
-    reported_by            integer       NOT NULL REFERENCES users(id),
-    assigned_to            integer       REFERENCES users(id),
+    reported_by            integer       NOT NULL REFERENCES users(id),   -- who logged it, not who works on it
+    picked_up_by           integer       REFERENCES users(id),            -- the L1 analyst. NULL: in the L1 pool
+    assigned_to            integer       REFERENCES users(id),            -- the IR lead. NULL while escalated: in the IR pool
     handoff_note           varchar(2000),
     resolution_summary     varchar(5000),
     resolved_by            integer       REFERENCES users(id),
@@ -40,6 +41,7 @@ CREATE TABLE incidents (
     updated_at             timestamptz   NOT NULL DEFAULT now(),
     deleted_at             timestamptz,        -- soft delete, never erase. Who and why: audit_log
 
+    CONSTRAINT handed_on_case_was_picked_up CHECK (status IN ('new', 'triaged') OR picked_up_by IS NOT NULL),
     CONSTRAINT escalated_is_complete CHECK (status <> 'escalated' OR
         (escalated_at IS NOT NULL AND category IS NOT NULL AND handoff_note IS NOT NULL)),
     CONSTRAINT worked_case_has_owner CHECK (status NOT IN ('investigating', 'resolved', 'closed')
@@ -49,7 +51,7 @@ CREATE TABLE incidents (
         AND num_nonnulls(resolved_at, resolved_by, resolution_summary) IN (0, 3))
 );
 CREATE INDEX incidents_status_idx   ON incidents (status);
-CREATE INDEX incidents_reporter_idx ON incidents (reported_by);
+CREATE INDEX incidents_analyst_idx  ON incidents (picked_up_by);
 CREATE INDEX incidents_assignee_idx ON incidents (assigned_to);
 
 CREATE TABLE incident_notes (
@@ -166,6 +168,14 @@ BEGIN
         -- Written here, not by the app, so a delete can never go unrecorded.
         PERFORM public.log_event('incident.soft_delete', 'incident', OLD.id, 'allowed',
             jsonb_build_object('incident_code', OLD.incident_code, 'reason', reason));
+
+    ELSIF is_l1 AND step IN ('new>new', 'triaged>triaged')
+          AND ((OLD.picked_up_by IS NULL AND NEW.picked_up_by = actor)                -- pick up
+            OR (OLD.picked_up_by = actor AND NEW.picked_up_by IS NULL)) THEN          -- return to pool
+        result.picked_up_by := NEW.picked_up_by;
+
+    ELSIF is_l1 AND OLD.picked_up_by IS DISTINCT FROM actor THEN
+        RAISE EXCEPTION 'incident %: pick it up first', OLD.id USING ERRCODE = 'check_violation';
 
     ELSIF is_l1 AND step = 'new>triaged' THEN
         NULL;                                                                    -- status only
