@@ -1,10 +1,10 @@
 {# Data: user = {name, role};
    incident = {id, incident_code, title, description, severity, category, personal_data_involved, status,
                handoff_note, resolution_summary, reported_at, escalated_at, resolved_at, updated_at,
-               is_deleted, reporter_name, owner_name, resolver_name};
+               is_deleted, reporter_name, analyst_name, owner_name, resolver_name};
    notes = list of {body, created_at, author_name};
    evidence = list of {id, filename, description, sha256, size_bytes, added_at, added_by_name};
-   actions = list of action names this user can take now: triage, add_evidence, escalate, false_positive,
+   actions = list of action names this user can take now: pick_up, return_to_pool, triage, add_evidence, escalate, false_positive,
              take, take_over, resolve, close, reopen, soft_delete;
    severities = list of str #}
 {# Which forms appear comes only from `actions`, decided by the route. The status bar is display only. #}
@@ -51,7 +51,8 @@
       <dl class="dl-plain">
         <dt>Category</dt><dd>{{ incident.category or "-" }}</dd>
         <dt>Reporter</dt><dd>{{ incident.reporter_name }}</dd>
-        <dt>Owner</dt><dd>{% if incident.owner_name %}{{ incident.owner_name }}{% else %}<span class="muted">Unassigned</span>{% endif %}</dd>
+        <dt>L1 analyst</dt><dd>{% if incident.analyst_name %}{{ incident.analyst_name }}{% else %}<span class="muted">In the L1 pool</span>{% endif %}</dd>
+        <dt>IR lead</dt><dd>{% if incident.owner_name %}{{ incident.owner_name }}{% elif incident.status == "escalated" %}<span class="muted">In the IR pool</span>{% else %}<span class="muted">-</span>{% endif %}</dd>
         <dt>Reported</dt><dd class="mono">{{ incident.reported_at.strftime("%Y-%m-%d %H:%M") }}</dd>
         {% if incident.escalated_at %}<dt>Escalated</dt><dd class="mono">{{ incident.escalated_at.strftime("%Y-%m-%d %H:%M") }}</dd>{% endif %}
         {% if incident.resolved_at %}<dt>Resolved</dt><dd class="mono">{{ incident.resolved_at.strftime("%Y-%m-%d %H:%M") }}</dd>
@@ -111,6 +112,17 @@
       <h2>Actions</h2>
       {% if not actions %}
       <p class="muted">No actions are open to you at this status. This case is read-only for your role.</p>
+      {% endif %}
+
+      {% if "pick_up" in actions %}
+      <div class="action">
+        <h3>Pick up this case</h3>
+        <p class="action-hint">It leaves the L1 pool and only you work on it.</p>
+        <form method="post" action="/incidents/{{ incident.id }}/pick-up">
+          {{ csrf_input() }}
+          <button type="submit" class="btn-block">Pick up this case</button>
+        </form>
+      </div>
       {% endif %}
 
       {% if "take" in actions %}
@@ -228,6 +240,19 @@
           <div class="field"><label for="fp-note">Why is this a false positive?</label>
             <textarea id="fp-note" name="note" maxlength="5000" rows="3" required></textarea></div>
           <button type="submit" class="btn-ghost">Flag false positive</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "return_to_pool" in actions %}
+      <div class="action">
+        <h3>Return to the L1 pool</h3>
+        <p class="action-hint">Another analyst can then pick it up. Your notes and evidence stay on the case.</p>
+        <form method="post" action="/incidents/{{ incident.id }}/return">
+          {{ csrf_input() }}
+          <div class="field"><label for="return-reason">Reason, for the next analyst</label>
+            <textarea id="return-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
+          <button type="submit" class="btn-ghost">Return to pool</button>
         </form>
       </div>
       {% endif %}
