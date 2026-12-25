@@ -48,12 +48,12 @@ class NoteForm(_Form):
 
 
 class ReasonForm(_Form):
-    """take over, reopen, delete, activate, deactivate"""
+    """return to pool, take over, reopen, delete, activate, deactivate"""
     reason: Reason
 
 
 class EmptyForm(_Form):
-    """take, close: only the CSRF token is sent."""
+    """pick up, take, close: only the CSRF token is sent."""
 
 
 class EvidenceForm(_Form):

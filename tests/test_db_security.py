@@ -32,15 +32,35 @@ def test_nobody_can_delete_audit_rows(users, role):
 def test_l1_cannot_see_other_analysts_incident(users):
     other = users["l1_analyst_2"]
     with get_conn(users["ir_lead"]) as conn:
-        row = conn.execute("SELECT id FROM incidents WHERE reported_by = %s LIMIT 1",
+        row = conn.execute("SELECT id FROM incidents WHERE picked_up_by = %s AND status IN ('new', 'triaged') LIMIT 1",
                            (other.id,)).fetchone()
-    assert row, "seed data has no incident reported by l1.analyst2"
+    assert row, "seed data has no open incident picked up by l1.analyst2"
     with get_conn(users["l1_analyst"]) as conn:
         assert conn.execute("SELECT id FROM incidents WHERE id = %s", (row["id"],)).fetchone() is None
         assert conn.execute("SELECT count(*) AS n FROM incident_notes WHERE incident_id = %s",
                             (row["id"],)).fetchone()["n"] == 0
         assert conn.execute("UPDATE incidents SET status = 'triaged' WHERE id = %s",
                             (row["id"],)).rowcount == 0
+
+
+def test_l1_must_pick_up_a_pool_case_before_changing_it(users):
+    with get_conn(users["l1_analyst"]) as conn:       # the pool is visible to every analyst
+        row = conn.execute("SELECT id FROM incidents WHERE picked_up_by IS NULL AND status = 'new' "
+                           "LIMIT 1").fetchone()
+    assert row, "seed data has no case in the L1 pool"
+    me, other = users["l1_analyst"].id, users["l1_analyst_2"].id
+    for statement, params in (
+            ("UPDATE incidents SET status = 'triaged' WHERE id = %s", (row["id"],)),
+            ("UPDATE incidents SET status = 'triaged', picked_up_by = %s WHERE id = %s", (me, row["id"])),
+            ("UPDATE incidents SET picked_up_by = %s WHERE id = %s", (other, row["id"])),
+            ("INSERT INTO incident_notes (incident_id, author_id, body) VALUES (%s, %s, 'x')",
+             (row["id"], me))):
+        with pytest.raises((psycopg.errors.CheckViolation, psycopg.errors.InsufficientPrivilege)):
+            with get_conn(users["l1_analyst"]) as conn:
+                conn.execute(statement, params)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with get_conn(users["ir_lead"]) as conn:
+            conn.execute("UPDATE incidents SET picked_up_by = %s WHERE id = %s", (me, row["id"]))
 
 
 def test_admin_cannot_read_incidents(users):

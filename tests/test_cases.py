@@ -19,12 +19,16 @@ def post(client):
     return _post
 
 
-def _report(client, token: str, severity: str) -> str:
+def _report(client, token: str, severity: str, pick_up: bool = True) -> str:
     r = client.post("/incidents/new", data={
         "csrf_token": token, "title": "Test case", "description": "Seen from 192.0.2.7",
         "severity": severity, "personal_data_involved": "true"}, follow_redirects=False)
     assert r.status_code == 303
-    return r.headers["location"]
+    path = r.headers["location"]
+    if pick_up:
+        assert client.post(f"{path}/pick-up", data={"csrf_token": token},
+                           follow_redirects=False).status_code == 303
+    return path
 
 
 def _escalated(client, login, post, severity: str = "medium") -> str:
@@ -79,7 +83,54 @@ def test_full_case_with_take_over_and_reopen(client, login, post, users):
     assert "Blocked the sender" in page and "Reopened: seen again" in page
 
     assert [a["action"].split(".")[1] for a in _audit(users, path)] == [
-        "report", "add_evidence", "escalate", "take", "take_over", "resolve", "close", "reopen"]
+        "report", "pick_up", "add_evidence", "escalate", "take", "take_over", "resolve", "close", "reopen"]
+
+
+def test_l1_pool_pick_up_and_return(client, login, post, users):
+    token = login("l1_analyst")
+    path = _report(client, token, "low", pick_up=False)
+    assert _row(users, path)["picked_up_by"] is None              # reporting does not own it
+    assert post(token, f"{path}/triage", note="x") == 409         # pick it up first
+
+    token = login("l1.analyst2")                                  # any analyst sees the pool
+    assert f'href="{path}"' in client.get("/incidents?view=pool").text
+    assert post(token, f"{path}/pick-up") == 303
+    assert _row(users, path)["picked_up_by"] == users["l1_analyst_2"].id
+    assert f'href="{path}"' in client.get("/incidents?view=mine").text
+    assert f'href="{path}"' not in client.get("/incidents?view=pool").text
+    assert post(token, f"{path}/pick-up") == 409                  # already theirs
+    assert post(token, f"{path}/triage", note="Header looks forged") == 303
+
+    token = login("l1_analyst")                                   # gone, even for the reporter
+    assert client.get(path).status_code == 404
+    assert post(token, f"{path}/pick-up") == 409
+    assert post(token, f"{path}/return", reason="x") == 409
+
+    token = login("l1.analyst2")
+    assert post(token, f"{path}/return") == 400                   # needs a reason
+    assert post(token, f"{path}/return", reason="End of my shift") == 303
+    row = _row(users, path)
+    assert (row["status"], row["picked_up_by"]) == ("triaged", None)
+
+    token = login("l1_analyst")
+    page = client.get(path).text                                  # the work so far is still there
+    assert "Header looks forged" in page and "Returned to the L1 pool: End of my shift" in page
+    assert post(token, f"{path}/pick-up") == 303
+    assert post(token, f"{path}/escalate", severity="low", category="phishing", handoff_note="x") == 303
+    assert post(token, f"{path}/return", reason="too late") == 409
+    assert client.get(path).status_code == 200                    # still readable after escalation
+    login("ir_lead")
+    assert f'href="{path}"' in client.get("/incidents?view=pool").text
+    assert [a["action"].split(".")[1] for a in _audit(users, path)] == [
+        "report", "pick_up", "triage", "return_to_pool", "pick_up", "escalate"]
+
+
+def test_incident_list_views(client, login):
+    for role in ("l1_analyst", "ir_lead", "manager"):
+        login(role)
+        for view in ("all", "pool", "mine"):
+            assert client.get(f"/incidents?view={view}").status_code == 200
+        assert client.get("/incidents?view=x' OR 1=1").status_code == 400
 
 
 def test_l1_false_positive_ends_a_low_case_but_not_a_high_one(client, login, post, users):

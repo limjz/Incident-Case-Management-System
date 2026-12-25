@@ -56,6 +56,10 @@ def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int]) -
         status = STATUSES[n % len(STATUSES)]
         severity = SEVERITIES[(n // len(STATUSES)) % len(SEVERITIES)]
         reporter = rng.choice(analysts)                  # only L1 reports incidents
+        analyst = rng.choice(analysts)                   # picked it up, not always the reporter
+        cycle = n // len(STATUSES)
+        returned = status == "triaged" and cycle % 3 == 1
+        in_l1_pool = returned or status == "new" and cycle % 3 != 2
         category = rng.choice(CATEGORIES)
         ended = status in ("resolved", "closed", "false_positive")
         # L1 may end only Low and Medium cases. An IR lead checked the other false positives.
@@ -77,11 +81,11 @@ def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int]) -
 
         incident_id, code = conn.execute(
             """INSERT INTO incidents (title, description, severity, category, personal_data_involved,
-                                      status, reported_by, assigned_to, handoff_note,
+                                      status, reported_by, picked_up_by, assigned_to, handoff_note,
                                       resolution_summary, resolved_by,
                                       reported_at, escalated_at, resolved_at, updated_at, deleted_at)
                SELECT %(title)s, %(description)s, %(severity)s, %(category)s, %(personal)s,
-                      %(status)s, %(reporter)s, %(owner)s, %(handoff)s, %(outcome)s, %(resolver)s,
+                      %(status)s, %(reporter)s, %(analyst)s, %(owner)s, %(handoff)s, %(outcome)s, %(resolver)s,
                       t.reported, t.escalated, t.resolved,
                       coalesce(t.resolved, t.escalated, t.reported),
                       CASE WHEN %(deleted)s THEN now() END
@@ -94,18 +98,25 @@ def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int]) -
                 "title": f"{category.capitalize()} alert from {doc_ip(rng)}",
                 "description": f"{fake.paragraph(nb_sentences=3)} Seen from {doc_ip(rng)} to {doc_ip(rng)}.",
                 "severity": severity, "category": category, "personal": category == "data leak",
-                "status": status, "reporter": reporter, "owner": owner, "handoff": handoff,
-                "outcome": outcome, "resolver": (owner or reporter) if ended else None,
+                "status": status, "reporter": reporter,
+                "analyst": None if in_l1_pool else analyst, "owner": owner, "handoff": handoff,
+                "outcome": outcome, "resolver": (owner or analyst) if ended else None,
                 "age": age_hours, "escalated_after": escalated_after if escalated else None,
                 "resolved_after": resolved_after if ended else None, "deleted": deleted,
             },
         ).fetchone()
 
-        authors = [reporter, owner] if owner else [reporter]
-        for _ in range(rng.randint(1, 3)):
+        authors = [analyst, owner] if owner else [analyst]
+        untouched = in_l1_pool and not returned          # nobody has worked on it yet
+        for _ in range(0 if untouched else rng.randint(1, 3)):
             conn.execute(
                 "INSERT INTO incident_notes (incident_id, author_id, body) VALUES (%s, %s, %s)",
                 (incident_id, rng.choice(authors), fake.sentence(nb_words=12)),
+            )
+        if returned:
+            conn.execute(
+                "INSERT INTO incident_notes (incident_id, author_id, body) VALUES (%s, %s, %s)",
+                (incident_id, analyst, "Returned to the L1 pool: end of my shift"),
             )
         # High and critical cases need evidence before they are escalated. Some others have it too.
         if escalated and (severity in ("high", "critical") or n % 3 == 0):
@@ -116,7 +127,7 @@ def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int]) -
                 """INSERT INTO evidence (incident_id, filename, description, content, added_by)
                    VALUES (%s, %s, %s, %s, %s)""",
                 (incident_id, fake.file_name(extension="log"), "Synthetic firewall log extract",
-                 log_lines.encode(), reporter),
+                 log_lines.encode(), analyst),
             )
         if deleted:      # the app's deletes are recorded by the database, so these are too
             conn.execute(

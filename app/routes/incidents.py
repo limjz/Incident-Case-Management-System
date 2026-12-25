@@ -1,4 +1,5 @@
 """Incident pages and one small route per workflow action."""
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -25,17 +26,29 @@ def _back(incident_id: int) -> RedirectResponse:
 # ---- pages -----------------------------------------------------------------
 
 @router.get("")
-def list_incidents(request: Request, user: CurrentUser = Depends(require_role(*VIEWERS))):
+def list_incidents(request: Request, view: Literal["all", "pool", "mine"] = "all",
+                   user: CurrentUser = Depends(require_role(*VIEWERS))):
+    # Row-level security already limits the rows. view only narrows the list: L1 has the L1 pool,
+    # the IR lead has the IR pool, and the manager sees both pools together.
     with get_conn(user) as conn:
         incidents = conn.execute(
             """SELECT i.id, i.incident_code, i.title, i.status, i.severity, i.reported_at,
-                      o.display_name AS owner_name, i.deleted_at IS NOT NULL AS is_deleted
+                      p.display_name AS analyst_name, o.display_name AS owner_name,
+                      i.deleted_at IS NOT NULL AS is_deleted
                  FROM incidents i
+                 LEFT JOIN users p ON p.id = i.picked_up_by
                  LEFT JOIN users o ON o.id = i.assigned_to
+                WHERE %(view)s = 'all'
+                   OR (%(view)s = 'mine' AND %(me)s IN (i.picked_up_by, i.assigned_to))
+                   OR (%(view)s = 'pool' AND i.deleted_at IS NULL
+                       AND ((%(role)s <> 'ir_lead' AND i.picked_up_by IS NULL)
+                         OR (%(role)s <> 'l1_analyst' AND i.status = 'escalated')))
                 ORDER BY i.updated_at DESC
-                LIMIT 200"""   # ponytail: fixed limit, add paging when lists outgrow it
+                LIMIT 200""",   # ponytail: fixed limit, add paging when lists outgrow it
+            {"view": view, "me": user.id, "role": user.role},
         ).fetchall()
-    return render(request, "incidents_list.html", user, incidents=incidents)
+    views = ["all", "pool"] if user.role == "manager" else ["all", "pool", "mine"]
+    return render(request, "incidents_list.html", user, incidents=incidents, view=view, views=views)
 
 
 @router.get("/new")
@@ -60,12 +73,15 @@ def incident_detail(request: Request, incident_id: int,
         incident = conn.execute(
             """SELECT i.id, i.incident_code, i.title, i.description, i.severity, i.category,
                       i.personal_data_involved, i.status, i.handoff_note, i.resolution_summary,
-                      i.reported_at, i.escalated_at, i.resolved_at, i.updated_at, i.assigned_to,
+                      i.reported_at, i.escalated_at, i.resolved_at, i.updated_at,
+                      i.picked_up_by, i.assigned_to,
                       i.deleted_at IS NOT NULL AS is_deleted,
-                      r.display_name AS reporter_name, o.display_name AS owner_name,
+                      r.display_name AS reporter_name, p.display_name AS analyst_name,
+                      o.display_name AS owner_name,
                       s.display_name AS resolver_name
                  FROM incidents i
                  JOIN users r ON r.id = i.reported_by
+                 LEFT JOIN users p ON p.id = i.picked_up_by
                  LEFT JOIN users o ON o.id = i.assigned_to
                  LEFT JOIN users s ON s.id = i.resolved_by
                 WHERE i.id = %s""",
@@ -88,7 +104,7 @@ def incident_detail(request: Request, incident_id: int,
         ).fetchall()
     actions = ([] if incident["is_deleted"] else
                workflow.allowed_actions(user.role, incident["status"], incident["severity"],
-                                        is_owner=incident["assigned_to"] == user.id))
+                                        is_owner=workflow.is_case_owner(user, incident)))
     return render(request, "incident_detail.html", user, incident=incident, notes=notes,
                   evidence=evidence, actions=actions, severities=workflow.SEVERITIES)
 
@@ -128,6 +144,26 @@ def download_evidence(incident_id: int, evidence_id: int,
 
 # ---- workflow actions --------------------------------------------------------
 # triage and escalate are the worked examples (CLAUDE.md section 7).
+
+@router.post("/{incident_id}/pick-up")
+def pick_up(incident_id: int, user: CurrentUser = Depends(require_role("l1_analyst")),
+            _csrf: None = Depends(verify_csrf),
+            form: EmptyForm = Depends(form_model(EmptyForm))):
+    with get_conn(user) as conn:
+        workflow.apply_action(conn, user, incident_id, "pick_up")
+        log_action(conn, user, "incident.pick_up", incident_id)
+    return _back(incident_id)
+
+
+@router.post("/{incident_id}/return")
+def return_to_pool(incident_id: int, user: CurrentUser = Depends(require_role("l1_analyst")),
+                   _csrf: None = Depends(verify_csrf),
+                   form: ReasonForm = Depends(form_model(ReasonForm))):
+    with get_conn(user) as conn:
+        workflow.apply_action(conn, user, incident_id, "return_to_pool", reason=form.reason)
+        log_action(conn, user, "incident.return_to_pool", incident_id, detail={"reason": form.reason})
+    return _back(incident_id)
+
 
 @router.post("/{incident_id}/triage")
 def triage(incident_id: int, user: CurrentUser = Depends(require_role("l1_analyst")),

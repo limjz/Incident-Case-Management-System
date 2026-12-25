@@ -34,6 +34,8 @@ def _rule(roles, from_statuses, to_status, required=(), owner_only=False):
 
 ACTIONS: dict[str, Rule] = {
     "report":         _rule({"l1_analyst"}, (), "new", ("title", "description", "severity")),
+    "pick_up":        _rule({"l1_analyst"}, {"new", "triaged"}, None),
+    "return_to_pool": _rule({"l1_analyst"}, {"new", "triaged"}, None, ("reason",)),
     "triage":         _rule({"l1_analyst"}, {"new"}, "triaged", ("note",)),
     "add_evidence":   _rule({"l1_analyst", "ir_lead"}, {"new", "triaged", "escalated", "investigating"},
                             None, ("description",)),
@@ -58,6 +60,10 @@ L1_FALSE_POSITIVE_SEVERITIES = frozenset({"low", "medium"})
 EVIDENCE_SEVERITIES = frozenset({"high", "critical"})   # need evidence before escalation
 
 
+# "Owner" is the analyst in picked_up_by for L1 and the IR lead in assigned_to for IR.
+# L1 never sees a case another analyst picked up (row-level security), so for L1
+# "not the owner" always means the case is in the L1 pool.
+
 def _check_rules(role: str, action: str, status: str | None, severity: str | None,
                  is_owner: bool) -> Rule:
     rule = ACTIONS.get(action)
@@ -71,11 +77,15 @@ def _check_rules(role: str, action: str, status: str | None, severity: str | Non
         if status not in (L1_STATUSES if role == "l1_analyst" else IR_STATUSES):
             raise WorkflowError(f"Your role may not {action.replace('_', ' ')} on an incident "
                                 f"that is {status}.")
+    if role == "l1_analyst" and action not in ("report", "pick_up") and not is_owner:
+        raise WorkflowError("Pick up this case first.")
+    if action == "pick_up" and is_owner:
+        raise WorkflowError("You already picked up this case.")
     if action == "false_positive":
         if role == "l1_analyst" and severity not in L1_FALSE_POSITIVE_SEVERITIES:
             raise WorkflowError("Analysts may flag only Low or Medium incidents as false positives. "
                                 "Add evidence and escalate it instead.")
-        if status == "investigating" and not is_owner:
+        if role == "ir_lead" and status == "investigating" and not is_owner:
             raise WorkflowError("Only the case owner may do that. Take over the case first.")
     if rule.owner_only and not is_owner:
         raise WorkflowError("Only the case owner may do that. Take over the case first.")
@@ -113,6 +123,16 @@ def allowed_actions(role: str, status: str, severity: str, is_owner: bool = Fals
     return allowed
 
 
+# Actions whose reason is saved as a note, so the next person on the case can read it.
+NOTE_PREFIX = {"reopen": "Reopened", "take_over": "Took over the case",
+               "return_to_pool": "Returned to the L1 pool"}
+
+
+def is_case_owner(user: "CurrentUser", incident: dict) -> bool:
+    column = "picked_up_by" if user.role == "l1_analyst" else "assigned_to"
+    return incident[column] == user.id
+
+
 def apply_action(conn: "psycopg.Connection", user: "CurrentUser", incident_id: int | None,
                  action: str, **fields) -> int:
     """Check the rules and apply one action in the caller's transaction. Returns the incident id.
@@ -134,7 +154,7 @@ def apply_action(conn: "psycopg.Connection", user: "CurrentUser", incident_id: i
     # FOR UPDATE locks the row and, through row-level security, only returns rows
     # this account may update.
     row = conn.execute(
-        """SELECT status, severity, assigned_to,
+        """SELECT status, severity, picked_up_by, assigned_to,
                   EXISTS (SELECT 1 FROM evidence e WHERE e.incident_id = incidents.id) AS has_evidence
              FROM incidents WHERE id = %s FOR UPDATE""",
         (incident_id,),
@@ -142,12 +162,12 @@ def apply_action(conn: "psycopg.Connection", user: "CurrentUser", incident_id: i
     if row is None:
         raise WorkflowError("Incident not found, or you cannot change it.")
     rule = check_transition(user.role, action, row["status"], row["severity"], fields,
-                            is_owner=row["assigned_to"] == user.id, has_evidence=row["has_evidence"])
+                            is_owner=is_case_owner(user, row), has_evidence=row["has_evidence"])
 
     # The note goes in first: L1 may not write to a case they have just handed on or ended.
     note = fields.get("note")
-    if action in ("reopen", "take_over"):
-        note = f"{'Reopened' if action == 'reopen' else 'Took over the case'}: {fields['reason']}"
+    if action in NOTE_PREFIX:
+        note = f"{NOTE_PREFIX[action]}: {fields['reason']}"
     if note:
         conn.execute(
             "INSERT INTO incident_notes (incident_id, author_id, body) VALUES (%s, %s, %s)",
@@ -171,6 +191,10 @@ def apply_action(conn: "psycopg.Connection", user: "CurrentUser", incident_id: i
     elif action in ("take", "reopen"):
         conn.execute("UPDATE incidents SET status = %s, assigned_to = %s WHERE id = %s",
                      (rule.to_status, user.id, incident_id))
+    elif action == "pick_up":
+        conn.execute("UPDATE incidents SET picked_up_by = %s WHERE id = %s", (user.id, incident_id))
+    elif action == "return_to_pool":
+        conn.execute("UPDATE incidents SET picked_up_by = NULL WHERE id = %s", (incident_id,))
     elif action == "take_over":
         conn.execute("UPDATE incidents SET assigned_to = %s WHERE id = %s", (user.id, incident_id))
     elif action in ("resolve", "false_positive"):

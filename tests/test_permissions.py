@@ -29,6 +29,8 @@ GET_ROUTES = [
 ]
 POST_ROUTES = [
     ("/incidents/new", L1),
+    (f"/incidents/{MISSING}/pick-up", L1),
+    (f"/incidents/{MISSING}/return", L1),
     (f"/incidents/{MISSING}/triage", L1),
     (f"/incidents/{MISSING}/evidence", WORKERS),
     (f"/incidents/{MISSING}/escalate", L1),
@@ -139,6 +141,8 @@ def test_report_triage_escalate_flow(client, login, users):
     assert r.status_code == 303
     path = r.headers["location"]
     incident_id = int(path.rsplit("/", 1)[1])
+    assert client.post(f"{path}/pick-up", data={"csrf_token": token},
+                       follow_redirects=False).status_code == 303
     assert client.post(f"{path}/triage", data={"csrf_token": token, "note": "looks real"},
                        follow_redirects=False).status_code == 303
     escalation = {"csrf_token": token, "severity": "high", "category": "phishing",
@@ -157,7 +161,8 @@ def test_report_triage_escalate_flow(client, login, users):
         actions = [r["action"] for r in conn.execute(
             "SELECT action FROM audit_log WHERE target_id = %s AND target_type = 'incident' "
             "ORDER BY id", (incident_id,))]
-    assert actions == ["incident.report", "incident.triage", "incident.add_evidence", "incident.escalate"]
+    assert actions == ["incident.report", "incident.pick_up", "incident.triage",
+                       "incident.add_evidence", "incident.escalate"]
 
 
 def test_output_is_escaped(client, login):
