@@ -38,7 +38,7 @@ The password for every seeded account is the `SEED_USER_PASSWORD` value in your 
 | Role | Username |
 | --- | --- |
 | admin | `admin1` |
-| manager | `manager1` |
+| manager | `manager1`, `manager2` |
 | ir_lead | `ir.lead1`, `ir.lead2` |
 | l1_analyst | `l1.analyst1`, `l1.analyst2`, `l1.analyst3` |
 

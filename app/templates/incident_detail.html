@@ -1,25 +1,27 @@
 {# Data: user = {name, role};
-   incident = {id, title, description, severity, category, status, handoff_note, created_at, updated_at,
-               is_deleted, reporter_name, owner_name};
+   incident = {id, incident_code, title, description, severity, category, personal_data_involved, status,
+               handoff_note, resolution_summary, reported_at, escalated_at, resolved_at, updated_at,
+               is_deleted, reporter_name, analyst_name, owner_name, resolver_name};
    notes = list of {body, created_at, author_name};
-   evidence = list of {filename, sha256, size_bytes, added_at} (empty for l1_analyst);
-   actions = list of action names this role can take now: triage, escalate, false_positive, take,
-             resolve, close, reopen, soft_delete;
+   evidence = list of {id, filename, description, sha256, size_bytes, added_at, added_by_name};
+   actions = list of action names this user can take now: pick_up, return_to_pool, triage, add_evidence, escalate, false_positive,
+             take, take_over, resolve, close, reopen, soft_delete;
    severities = list of str #}
 {# Which forms appear comes only from `actions`, decided by the route. The status bar is display only. #}
 {% extends "base.html" %}
-{% block title %}Incident {{ incident.id }}{% endblock %}
+{% block title %}{{ incident.incident_code }}{% endblock %}
 {% block content %}
 {%- set steps = ["new", "triaged", "escalated", "investigating", "resolved", "closed"] -%}
 {%- set current = steps.index(incident.status) if incident.status in steps else -1 -%}
 
 <div class="page-head">
   <div>
-    <p class="case-id mono"><a href="/incidents">Incidents</a> / #{{ incident.id }}</p>
+    <p class="case-id mono"><a href="/incidents">Incidents</a> / {{ incident.incident_code }}</p>
     <h1 class="case-title">{{ incident.title }}</h1>
     <div class="chip-row">
       <span class="chip chip-{{ incident.status }}">{{ incident.status | replace("_", " ") }}</span>
       <span class="chip chip-{{ incident.severity }}">{{ incident.severity }}</span>
+      {% if incident.personal_data_involved %}<span class="chip chip-high">Personal data</span>{% endif %}
       {% if incident.is_deleted %}<span class="chip chip-deleted">Deleted</span>{% endif %}
     </div>
   </div>
@@ -49,8 +51,12 @@
       <dl class="dl-plain">
         <dt>Category</dt><dd>{{ incident.category or "-" }}</dd>
         <dt>Reporter</dt><dd>{{ incident.reporter_name }}</dd>
-        <dt>Owner</dt><dd>{% if incident.owner_name %}{{ incident.owner_name }}{% else %}<span class="muted">Unassigned</span>{% endif %}</dd>
-        <dt>Reported</dt><dd class="mono">{{ incident.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+        <dt>L1 analyst</dt><dd>{% if incident.analyst_name %}{{ incident.analyst_name }}{% else %}<span class="muted">In the L1 pool</span>{% endif %}</dd>
+        <dt>IR lead</dt><dd>{% if incident.owner_name %}{{ incident.owner_name }}{% elif incident.status == "escalated" %}<span class="muted">In the IR pool</span>{% else %}<span class="muted">-</span>{% endif %}</dd>
+        <dt>Reported</dt><dd class="mono">{{ incident.reported_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+        {% if incident.escalated_at %}<dt>Escalated</dt><dd class="mono">{{ incident.escalated_at.strftime("%Y-%m-%d %H:%M") }}</dd>{% endif %}
+        {% if incident.resolved_at %}<dt>Resolved</dt><dd class="mono">{{ incident.resolved_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+        <dt>Resolved by</dt><dd>{{ incident.resolver_name }}</dd>{% endif %}
         <dt>Updated</dt><dd class="mono">{{ incident.updated_at.strftime("%Y-%m-%d %H:%M") }}</dd>
       </dl>
       <h3>Description</h3>
@@ -58,6 +64,10 @@
       {% if incident.handoff_note %}
       <h3>Handoff note</h3>
       <blockquote class="quote prose">{{ incident.handoff_note }}</blockquote>
+      {% endif %}
+      {% if incident.resolution_summary %}
+      <h3>Outcome</h3>
+      <blockquote class="quote prose">{{ incident.resolution_summary }}</blockquote>
       {% endif %}
     </section>
 
@@ -81,14 +91,14 @@
     {% if evidence %}
     <section class="card card-flush">
       <h2>Evidence</h2>
-      <p class="card-sub">File details and SHA-256 hashes only, so any change to a file shows.</p>
+      <p class="card-sub">Files download only and never open here, because evidence can be malware. The SHA-256 hash shows if a file was changed.</p>
       <div class="table-wrap">
       <table>
         <thead><tr><th scope="col">File</th><th scope="col">SHA-256</th><th scope="col">Bytes</th><th scope="col">Added</th></tr></thead>
         <tbody>
           {% for e in evidence %}
-          <tr><td>{{ e.filename }}</td><td><code class="hash">{{ e.sha256 }}</code></td><td class="mono">{{ e.size_bytes }}</td>
-              <td class="mono nowrap">{{ e.added_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
+          <tr><td><a href="/incidents/{{ incident.id }}/evidence/{{ e.id }}">{{ e.filename }}</a><br><span class="muted">{{ e.description }}</span></td><td><code class="hash">{{ e.sha256 }}</code></td><td class="mono">{{ e.size_bytes }}</td>
+              <td class="mono nowrap">{{ e.added_at.strftime("%Y-%m-%d %H:%M") }}<br><span class="muted">{{ e.added_by_name }}</span></td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -102,6 +112,17 @@
       <h2>Actions</h2>
       {% if not actions %}
       <p class="muted">No actions are open to you at this status. This case is read-only for your role.</p>
+      {% endif %}
+
+      {% if "pick_up" in actions %}
+      <div class="action">
+        <h3>Pick up this case</h3>
+        <p class="action-hint">It leaves the L1 pool and only you work on it.</p>
+        <form method="post" action="/incidents/{{ incident.id }}/pick-up">
+          {{ csrf_input() }}
+          <button type="submit" class="btn-block">Pick up this case</button>
+        </form>
+      </div>
       {% endif %}
 
       {% if "take" in actions %}
@@ -127,6 +148,20 @@
       </div>
       {% endif %}
 
+      {% if "add_evidence" in actions %}
+      <div class="action">
+        <h3>Add evidence</h3>
+        <form method="post" action="/incidents/{{ incident.id }}/evidence" enctype="multipart/form-data">
+          {{ csrf_input() }}
+          <div class="field"><label for="ev-file">File (up to 5 MB)</label>
+            <input id="ev-file" name="file" type="file" required></div>
+          <div class="field"><label for="ev-desc">What does it show?</label>
+            <input id="ev-desc" name="description" maxlength="1000" required></div>
+          <button type="submit" class="btn-ghost">Add evidence</button>
+        </form>
+      </div>
+      {% endif %}
+
       {% if "escalate" in actions %}
       <div class="action">
         <h3>Escalate to IR lead</h3>
@@ -142,8 +177,22 @@
           </div>
           <div class="field"><label for="esc-note">Handoff note</label>
             <textarea id="esc-note" name="handoff_note" maxlength="2000" rows="3" required></textarea></div>
-          <p class="action-hint warn">After you escalate, this case is read-only for you.</p>
+          <div class="field"><label class="check"><input type="checkbox" name="personal_data_involved" value="true"{% if incident.personal_data_involved %} checked{% endif %}> Personal data may be involved</label></div>
+          <p class="action-hint warn">High and critical cases need evidence first. After you escalate, this case is read-only for you.</p>
           <button type="submit">Escalate to IR lead</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if "take_over" in actions %}
+      <div class="action">
+        <h3>Take over</h3>
+        <p class="action-hint">You become the owner in place of {{ incident.owner_name }}.</p>
+        <form method="post" action="/incidents/{{ incident.id }}/take-over">
+          {{ csrf_input() }}
+          <div class="field"><label for="over-reason">Reason for taking over</label>
+            <textarea id="over-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
+          <button type="submit" class="btn-ghost">Take over</button>
         </form>
       </div>
       {% endif %}
@@ -177,7 +226,7 @@
         <form method="post" action="/incidents/{{ incident.id }}/reopen">
           {{ csrf_input() }}
           <div class="field"><label for="reopen-reason">Reason for reopening</label>
-            <textarea id="reopen-reason" name="reason" maxlength="2000" rows="3" required></textarea></div>
+            <textarea id="reopen-reason" name="reason" maxlength="1000" rows="3" required></textarea></div>
           <button type="submit">Reopen</button>
         </form>
       </div>
@@ -195,15 +244,30 @@
       </div>
       {% endif %}
 
+      {% if "return_to_pool" in actions %}
+      <div class="action">
+        <h3>Return to the L1 pool</h3>
+        <p class="action-hint">Another analyst can then pick it up. Your notes and evidence stay on the case.</p>
+        <form method="post" action="/incidents/{{ incident.id }}/return">
+          {{ csrf_input() }}
+          <div class="field"><label for="return-reason">Reason, for the next analyst</label>
+            <textarea id="return-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
+          <button type="submit" class="btn-ghost">Return to pool</button>
+        </form>
+      </div>
+      {% endif %}
+
       {% if "soft_delete" in actions %}
       <div class="action action-danger">
         <h3>Delete (soft)</h3>
-        <p class="action-hint">Hides the case from normal work. The row stays in the database and the audit log records who did it.</p>
+        <p class="action-hint">Hides the case from normal work. The row stays in the database and the audit log records who did it and why. This cannot be undone.</p>
         <details>
           <summary class="btn btn-danger">Delete this case…</summary>
           <form method="post" action="/incidents/{{ incident.id }}/delete" class="confirm">
             {{ csrf_input() }}
-            <p>Delete incident #{{ incident.id }}?</p>
+            <p>Delete {{ incident.incident_code }}?</p>
+            <div class="field"><label for="del-reason">Reason for deleting</label>
+              <textarea id="del-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
             <button type="submit" class="btn-danger">Yes, delete (soft)</button>
           </form>
         </details>

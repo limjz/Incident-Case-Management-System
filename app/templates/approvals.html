@@ -1,0 +1,59 @@
+{# Data: user = {name, role};
+   requests = list of {id, kind ("activate" or "change_role"), new_role, reason, status, requested_at, decided_at,
+                       target_username, target_name, target_role, requested_by_name, decided_by_name, can_decide} #}
+{% extends "base.html" %}
+{% block title %}Approvals{% endblock %}
+{% block content %}
+{%- set role_labels = {"l1_analyst": "L1 analyst", "ir_lead": "IR lead", "manager": "Manager / auditor", "admin": "Admin"} -%}
+{%- set status_chips = {"pending": "medium", "approved": "allowed", "rejected": "denied"} -%}
+<div class="page-head">
+  <div>
+    <h1>Account approvals</h1>
+    <p class="page-sub">An admin asked for these changes to IR lead, manager or admin accounts. Nothing changes until you approve.</p>
+  </div>
+  <div class="chip-row">
+    <span class="chip chip-medium">{{ requests | selectattr("status", "equalto", "pending") | list | length }} pending</span>
+  </div>
+</div>
+
+<div class="table-wrap">
+<table class="audit-table">
+  <thead>
+    <tr>
+      <th scope="col">Requested</th>
+      <th scope="col">Account</th>
+      <th scope="col">Change</th>
+      <th scope="col">Reason</th>
+      <th scope="col">Decision</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in requests %}
+    <tr>
+      <td class="nowrap"><span class="mono">{{ r.requested_at.strftime("%Y-%m-%d %H:%M") }}</span><span class="actor-role">by {{ r.requested_by_name }}</span></td>
+      <td><span class="actor">{{ r.target_name }}</span><span class="actor-role mono">{{ r.target_username }}</span></td>
+      <td>{% if r.kind == "change_role" %}Change role to <strong>{{ role_labels.get(r.new_role, r.new_role) }}</strong>{% else %}Activate as <strong>{{ role_labels.get(r.target_role, r.target_role) }}</strong>{% endif %}
+        {% if r.status == "pending" and r.kind == "change_role" %}<span class="actor-role">now {{ role_labels.get(r.target_role, r.target_role) }}</span>{% endif %}</td>
+      <td class="prose">{{ r.reason }}</td>
+      <td>
+        {% if r.can_decide %}
+        <form method="post" action="/approvals/{{ r.id }}" class="form-actions">
+          {{ csrf_input() }}
+          <button type="submit" name="decision" value="approve">Approve</button>
+          <button type="submit" name="decision" value="reject" class="btn-danger">Reject</button>
+        </form>
+        {% elif r.status == "pending" %}
+        <span class="muted">This is about your own account. Another manager must decide.</span>
+        {% else %}
+        <span class="chip chip-{{ status_chips[r.status] }}">{{ r.status }}</span>
+        <span class="actor-role">{{ r.decided_by_name }}, {{ r.decided_at.strftime("%Y-%m-%d %H:%M") }}</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="empty">No requests yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

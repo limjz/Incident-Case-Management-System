@@ -16,32 +16,44 @@ Role values stored in `users.role`: `l1_analyst`, `ir_lead`, `manager`, `admin`.
 
 | Action | l1_analyst | ir_lead | manager | admin |
 | --- | --- | --- | --- | --- |
-| View incidents | own cases only (team decision pending, default) | all | all, read-only | no (system stats only) |
-| Report, triage | yes | yes | no | no |
-| Flag false positive | Low/Medium only, while new or triaged | yes, any severity | no | no |
-| Escalate | yes | no | no | no |
-| Take or assign, investigate, resolve, close, reopen, soft-delete | no | yes | no | no |
+| View incidents | the L1 pool and the cases they picked up | all | all except soft-deleted, read-only | no (system stats only) |
+| Report | yes, into the L1 pool | no | no | no |
+| Pick up from the L1 pool | yes | no | no | no |
+| Return to the L1 pool, triage, escalate | own cases only | no | no | no |
+| Flag false positive | own cases, Low/Medium only, while new or triaged | any severity, from the queue or on a case they own | no | no |
+| Add evidence | own cases, while new or triaged | yes, while escalated or investigating | no | no |
+| Take, take over, reopen, soft-delete | no | yes | no | no |
+| Resolve, close | no | only the case owner | no | no |
 | Import data (optional) | no | yes | no | no |
 | View audit log | no | no | yes | no |
-| Manage user accounts | no | no | no | yes |
+| Manage user accounts | no | no | approves changes to ir_lead, manager and admin accounts | yes, never their own |
 
-Nobody can update or delete audit log rows. Admin never sees incident content.
+A case is an analyst's "own" once they pick it up (`picked_up_by`), not because they reported it. "Case owner" means the IR lead in `assigned_to`.
+
+Nobody can update or delete audit log rows, and the database fills in who and when. Admin never sees incident content.
+
+Admin changes that touch an `ir_lead`, `manager` or `admin` account wait in `account_requests` until a manager approves them. Deactivating is always immediate. The last active manager cannot be removed.
 
 ## 3. Incident lifecycle (source of truth)
 
 Statuses: `new`, `triaged`, `escalated`, `investigating`, `resolved`, `closed`, `false_positive`.
 
+Two pools, no extra status. **L1 pool:** new or triaged cases with no `picked_up_by`. **IR pool:** escalated cases, with no `assigned_to` yet.
+
 | Action | Who | From to | Needs |
 | --- | --- | --- | --- |
-| report | l1_analyst, ir_lead | to new | title, description |
-| triage | l1_analyst, ir_lead | new to triaged | note |
-| escalate | l1_analyst | new or triaged to escalated | severity, category, handoff note |
-| flag false positive | see section 2 | new or triaged (L1), also escalated (IR lead) to false_positive | note |
-| take or assign | ir_lead | escalated to investigating | sets the owner |
-| resolve | ir_lead | investigating to resolved | note |
-| close | ir_lead | resolved to closed | none |
-| reopen | ir_lead | closed or false_positive to investigating | written reason, required |
-| soft-delete | ir_lead | any | sets `deleted_at`, never erases the row |
+| report | l1_analyst | to new | title, description, severity. Goes into the L1 pool |
+| pick up | l1_analyst | new or triaged, no status change | the case is in the L1 pool. That analyst works on it from now on |
+| return to pool | the analyst | new or triaged, no status change | written reason, saved as a note for the next analyst |
+| triage | the analyst | new to triaged | note |
+| escalate | the analyst | new or triaged to escalated | severity, category, handoff note. High and critical also need evidence |
+| flag false positive | see section 2 | new or triaged (L1), escalated or investigating (IR lead) to false_positive | note, saved as the resolution summary. Ends the case at once |
+| take | ir_lead | escalated to investigating | sets the owner to the person taking it |
+| take over | ir_lead | investigating or resolved, no status change | written reason. The new lead becomes the owner |
+| resolve | the owner | investigating to resolved | note, saved as the resolution summary |
+| close | the owner | resolved to closed | none |
+| reopen | ir_lead | closed or false_positive to investigating | written reason, required. That lead becomes the owner |
+| soft-delete | ir_lead | any | written reason. Goes through `incident_delete()`, where the database writes the audit row itself. Hides the case from L1 and managers, never erases the row, cannot be undone |
 
 After escalation the case is read-only for L1. `false_positive` is read-only for everyone until an IR lead reopens it. These rules live in `app/services/workflow.py` only. The database enforces them again with a trigger.
 

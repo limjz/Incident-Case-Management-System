@@ -4,8 +4,8 @@
 {% block title %}Error {{ status }}{% endblock %}
 {% block content %}
 {%- set headings = {400: "Check your input", 401: "Sign in needed", 403: "Access denied", 404: "Page not found",
-    405: "Not allowed", 409: "Change not allowed", 501: "Not built yet", 500: "Something went wrong"} -%}
-{%- set tone = "deny" if status in (401, 403, 405, 409) else ("warn" if status in (400, 404, 501) else "fail") -%}
+    405: "Not allowed", 409: "Change not allowed", 413: "File too large", 501: "Not built yet", 500: "Something went wrong"} -%}
+{%- set tone = "deny" if status in (401, 403, 405, 409) else ("warn" if status in (400, 404, 413, 501) else "fail") -%}
 {%- set can_list = user and (nav | selectattr("url", "equalto", "/incidents") | list | length > 0) -%}
 <section class="error-wrap">
   <div class="card error-card error-{{ tone }}">

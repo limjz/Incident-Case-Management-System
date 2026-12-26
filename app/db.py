@@ -63,7 +63,7 @@ def get_conn(user: "CurrentUser") -> Iterator[psycopg.Connection]:
 
 @contextmanager
 def get_login_conn() -> Iterator[psycopg.Connection]:
-    """Connection for the app_login account. Used only by auth.authenticate()."""
+    """Connection for the app_login account. Used only by app/auth.py: login and session check."""
     with _pool(LOGIN_DB_ACCOUNT).connection() as conn, conn.transaction():
         yield conn
 

@@ -20,12 +20,9 @@ from app.db import get_conn, get_login_conn
 SESSION_SECONDS = 8 * 60 * 60   # also the cookie max_age in app/main.py
 LOGIN_ERROR = "Invalid username or password."
 
-# SECURITY-TODO(junzhao): login rate limiting and account lockout after repeated failures.
-# SECURITY-TODO(junzhao): password rules (length, breached-password check) when admin creates users.
-# SECURITY-TODO(junzhao): session hardening: server-side session store or revocation list,
-#   idle timeout, binding to user agent; signed cookies cannot be revoked before they expire.
-# SECURITY-TODO(junzhao): audit failed logins. app_login may only run auth_lookup, so this
-#   needs a second SECURITY DEFINER function (for example auth_log_failure).
+# Lockout, failed-login audit rows and the session check live in the database (db/roles.sql).
+# Known limits, listed as future improvements in the report: no MFA, no idle timeout, and a
+# copied session cookie works until it expires unless the account is deactivated or changes role.
 
 
 @dataclass(frozen=True)
@@ -34,10 +31,15 @@ class CurrentUser:
     username: str
     role: str
     display_name: str
+    must_change_password: bool = False   # an admin chose the current password
 
 
 class LoginRequired(Exception):
     """Raised by require_role when nobody is logged in; app/main.py turns it into a 303 to /login."""
+
+
+class PasswordChangeRequired(Exception):
+    """Raised by require_role until the first password is replaced; becomes a 303 to /password."""
 
 
 class LoginError(Exception):
@@ -63,21 +65,30 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def authenticate(username: str, password: str) -> CurrentUser:
-    """Return the user, or raise LoginError with the same message for every failure."""
+    """Return the user, or raise LoginError with the same message for every failure.
+
+    The database counts failures, locks the account for 15 minutes after five, and audits each one.
+    """
     with get_login_conn() as conn:
         row = conn.execute(
-            "SELECT id, username, display_name, role, password_hash, is_active FROM auth_lookup(%s)",
+            """SELECT id, username, display_name, role, password_hash, is_active, is_locked,
+                      must_change_password FROM auth_lookup(%s)""",
             (username,),
         ).fetchone()
-    if row is None:
-        verify_password(password, _DUMMY_HASH)   # same work, same message
+    # Always verify one hash, so unknown, locked and inactive accounts take the same time.
+    password_ok = verify_password(password, row["password_hash"] if row else _DUMMY_HASH)
+    ok = (row is not None and password_ok and row["is_active"] and not row["is_locked"]
+          and row["role"] in ROLES)
+    with get_login_conn() as conn:                # committed before the error is raised
+        if ok:
+            conn.execute("SELECT auth_record_success(%s)", (row["id"],))
+        else:
+            conn.execute("SELECT auth_record_failure(%s)", (username,))
+    if not ok:
         raise LoginError(LOGIN_ERROR)
-    if not verify_password(password, row["password_hash"]) or not row["is_active"]:
-        raise LoginError(LOGIN_ERROR)
-    if row["role"] not in ROLES:
-        raise LoginError(LOGIN_ERROR)
-    return CurrentUser(id=row["id"], username=row["username"],
-                       role=row["role"], display_name=row["display_name"])
+    return CurrentUser(id=row["id"], username=row["username"], role=row["role"],
+                       display_name=row["display_name"],
+                       must_change_password=row["must_change_password"])
 
 
 # ---- sessions --------------------------------------------------------------
@@ -101,16 +112,26 @@ def current_user(request: Request) -> CurrentUser | None:
         return None
     try:
         return CurrentUser(id=data["id"], username=data["username"],
-                           role=data["role"], display_name=data["display_name"])
+                           role=data["role"], display_name=data["display_name"],
+                           must_change_password=data["must_change_password"])
     except KeyError:
         request.session.clear()
         return None
 
 
-def require_role(*roles: str):
+def session_still_valid(user: CurrentUser) -> bool:
+    """False once the account is deactivated or its role changed after login."""
+    with get_login_conn() as conn:
+        return conn.execute("SELECT auth_session_valid(%s, %s) AS ok",
+                            (user.id, user.role)).fetchone()["ok"]
+
+
+def require_role(*roles: str, before_password_change: bool = False):
     """FastAPI dependency: the logged-in user, if their role is in roles.
 
-    Not logged in: 303 to /login. Wrong role: 403 and an audit row with outcome 'denied'.
+    Not logged in, deactivated or role changed: 303 to /login. Wrong role: 403 and an audit row
+    with outcome 'denied'. Still on the first password: 303 to /password, except for the routes
+    that pass before_password_change=True (/password and /logout).
     """
     unknown = set(roles) - set(ROLES)
     if not roles or unknown:
@@ -120,6 +141,11 @@ def require_role(*roles: str):
         user = current_user(request)
         if user is None:
             raise LoginRequired()
+        if not session_still_valid(user):
+            request.session.clear()
+            raise LoginRequired()
+        if user.must_change_password and not before_password_change:
+            raise PasswordChangeRequired()
         if user.role not in roles:
             with get_conn(user) as conn:          # committed before the 403 is raised
                 log_action(conn, user, "access.denied", outcome="denied",
