@@ -110,11 +110,24 @@ def test_l1_pool_pick_up_and_return(client, login, post, users):
     assert post(token, f"{path}/return") == 400                   # needs a reason
     assert post(token, f"{path}/return", reason="End of my shift") == 303
     row = _row(users, path)
-    assert (row["status"], row["picked_up_by"]) == ("triaged", None)
+    assert (row["status"], row["picked_up_by"]) == ("new", None)  # as when it was reported
 
     token = login("l1_analyst")
-    page = client.get(path).text                                  # the work so far is still there
-    assert "Header looks forged" in page and "Returned to the L1 pool: End of my shift" in page
+    page = client.get(path).text                                  # a fresh case for the next analyst
+    assert "Header looks forged" not in page and "End of my shift" not in page
+    assert post(token, f"{path}/pick-up") == 303
+    assert "Header looks forged" not in client.get(path).text
+    assert post(token, f"{path}/return", reason="Not mine") == 303
+
+    token = login("l1.analyst2")                                  # the same analyst gets their work back
+    assert post(token, f"{path}/pick-up") == 303
+    assert "Header looks forged" in client.get(path).text
+    assert post(token, f"{path}/return", reason="Handing on") == 303
+    with get_conn(users["manager"]) as conn:                      # nothing was deleted
+        assert conn.execute("SELECT count(*) AS n FROM incident_notes WHERE incident_id = %s",
+                            (int(path.rsplit("/", 1)[1]),)).fetchone()["n"] == 1
+
+    token = login("l1_analyst")
     assert post(token, f"{path}/pick-up") == 303
     assert post(token, f"{path}/escalate", severity="low", category="phishing", handoff_note="x") == 303
     assert post(token, f"{path}/return", reason="too late") == 409
@@ -122,7 +135,41 @@ def test_l1_pool_pick_up_and_return(client, login, post, users):
     login("ir_lead")
     assert f'href="{path}"' in client.get("/incidents?view=pool").text
     assert [a["action"].split(".")[1] for a in _audit(users, path)] == [
-        "report", "pick_up", "triage", "return_to_pool", "pick_up", "escalate"]
+        "report", "pick_up", "triage", "return_to_pool", "pick_up", "return_to_pool",
+        "pick_up", "return_to_pool", "pick_up", "escalate"]
+    assert _audit(users, path)[3]["detail"]["reason"] == "End of my shift"   # the reason lives here
+
+
+def test_ir_return_to_pool_starts_fresh(client, login, post, users):
+    path = _escalated(client, login, post, "high")
+    token = login("ir_lead")
+    assert post(token, f"{path}/take") == 303
+    assert post(token, f"{path}/evidence", files={"file": ("ir.log", b"lead one")}, description="pcap") == 303
+
+    token = login("ir.lead2")                                     # only the owner may return it
+    assert post(token, f"{path}/return-to-ir-pool", reason="x") == 409
+    token = login("l1_analyst")
+    assert post(token, f"{path}/return-to-ir-pool", reason="x") == 403
+
+    token = login("ir_lead")
+    assert post(token, f"{path}/return-to-ir-pool") == 400        # needs a reason
+    assert post(token, f"{path}/return-to-ir-pool", reason="Needs the network team") == 303
+    row = _row(users, path)
+    assert (row["status"], row["assigned_to"]) == ("escalated", None) and row["ir_returned_at"]
+    assert f'href="{path}"' in client.get("/incidents?view=pool").text
+
+    token = login("ir.lead2")                                     # sees the L1 work, not lead one's
+    page = client.get(path).text
+    assert "a.log" in page and ">help</blockquote>" in page and "ir.log" not in page
+    assert "Needs the network team" not in page
+    assert post(token, f"{path}/take") == 303
+    assert post(token, f"{path}/return-to-ir-pool", reason="x") == 303
+    login("ir_lead")                                              # lead one still sees their own
+    assert "ir.log" in client.get(path).text
+    login("manager")                                              # the manager sees everything
+    assert "ir.log" in client.get(path).text
+    actions = [a["action"].split(".")[1] for a in _audit(users, path)]
+    assert actions.count("return_to_ir_pool") == 2
 
 
 def test_incident_list_views(client, login):
@@ -159,7 +206,7 @@ def test_ir_lead_cannot_triage_or_report(client, login, post):
     assert post(token, f"{path}/false-positive", note="x") == 409      # not escalated yet
 
 
-def test_soft_delete_needs_a_reason_and_hides_the_case(client, login, post, users):
+def test_soft_delete_needs_a_reason_and_hides_the_case_from_l1(client, login, post, users):
     path = _escalated(client, login, post)
     token = login("ir_lead")
     assert post(token, f"{path}/delete") == 400
@@ -171,10 +218,13 @@ def test_soft_delete_needs_a_reason_and_hides_the_case(client, login, post, user
     assert len(deletes) == 1                                            # written once, by the database
     assert deletes[0]["actor_id"] == users["ir_lead"].id
     assert deletes[0]["detail"]["reason"] == "Duplicate report"
-    for role in ("l1_analyst", "manager"):
-        login(role)
-        assert client.get(path).status_code == 404
-        assert f'href="{path}"' not in client.get("/incidents").text
+    login("l1_analyst")                                                  # gone for L1
+    assert client.get(path).status_code == 404
+    assert f'href="{path}"' not in client.get("/incidents").text
+    login("manager")                                                     # oversight still sees it
+    page = client.get(path).text
+    assert "chip-deleted" in page and f'href="{path}"' in client.get("/incidents").text
+    assert f'href="{path}"' not in client.get("/incidents?view=pool").text
 
 
 # ---- evidence ------------------------------------------------------------------

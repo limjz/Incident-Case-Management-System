@@ -31,10 +31,13 @@ def test_nobody_can_delete_audit_rows(users, role):
 
 def test_l1_cannot_see_other_analysts_incident(users):
     other = users["l1_analyst_2"]
-    with get_conn(users["ir_lead"]) as conn:
-        row = conn.execute("SELECT id FROM incidents WHERE picked_up_by = %s AND status IN ('new', 'triaged') LIMIT 1",
-                           (other.id,)).fetchone()
-    assert row, "seed data has no open incident picked up by l1.analyst2"
+    with get_conn(other) as conn:                     # the seed has one analyst, so make the case here
+        row = conn.execute("SELECT id FROM incidents WHERE picked_up_by IS NULL AND status = 'new' "
+                           "AND deleted_at IS NULL LIMIT 1").fetchone()
+        assert row, "seed data has no case in the L1 pool"
+        conn.execute("UPDATE incidents SET picked_up_by = %s WHERE id = %s", (other.id, row["id"]))
+        conn.execute("INSERT INTO incident_notes (incident_id, author_id, body) VALUES (%s, %s, 'x')",
+                     (row["id"], other.id))
     with get_conn(users["l1_analyst"]) as conn:
         assert conn.execute("SELECT id FROM incidents WHERE id = %s", (row["id"],)).fetchone() is None
         assert conn.execute("SELECT count(*) AS n FROM incident_notes WHERE incident_id = %s",

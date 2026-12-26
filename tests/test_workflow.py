@@ -18,13 +18,14 @@ LIFECYCLE = {
     "escalate":    ({"l1_analyst"}, {"new", "triaged"},
                     {"severity": "high", "category": "malware", "handoff_note": "over to IR"}),
     "take":        ({"ir_lead"}, {"escalated"}, {}),
+    "return_to_ir_pool": ({"ir_lead"}, {"investigating"}, {"reason": "wrong team"}),
     "take_over":   ({"ir_lead"}, {"investigating", "resolved"}, {"reason": "on leave"}),
     "resolve":     ({"ir_lead"}, {"investigating"}, {"note": "fixed"}),
     "close":       ({"ir_lead"}, {"resolved"}, {}),
     "reopen":      ({"ir_lead"}, {"closed", "false_positive"}, {"reason": "new evidence"}),
     "soft_delete": ({"ir_lead"}, set(STATUSES), {"reason": "duplicate"}),
 }
-OWNER_ONLY = {"return_to_pool", "triage", "escalate", "resolve", "close"}
+OWNER_ONLY = {"return_to_pool", "return_to_ir_pool", "triage", "escalate", "resolve", "close"}
 CASES = [(a, r, s) for a in LIFECYCLE for r in ROLES for s in STATUSES]
 
 
@@ -42,6 +43,7 @@ def test_lifecycle(action, role, status):
 @pytest.mark.parametrize("action,status,is_owner", [
     ("resolve", "investigating", False),
     ("close", "resolved", False),
+    ("return_to_ir_pool", "investigating", False),
     ("false_positive", "investigating", False),
     ("take_over", "investigating", True),
 ])
@@ -124,6 +126,7 @@ def test_report(role):
     ("resolve", "ir_lead", "investigating", "note"),
     ("reopen", "ir_lead", "closed", "reason"),
     ("take_over", "ir_lead", "resolved", "reason"),
+    ("return_to_ir_pool", "ir_lead", "investigating", "reason"),
     ("soft_delete", "ir_lead", "new", "reason"),
 ])
 def test_required_fields(action, role, status, missing):
@@ -161,3 +164,11 @@ def test_allowed_actions_examples():
     assert allowed_actions("ir_lead", "resolved", "low") == ["take_over", "soft_delete"]
     assert allowed_actions("manager", "new", "low") == []
     assert allowed_actions("ir_lead", "closed", "high") == ["reopen", "soft_delete"]
+
+
+def test_returns_reset_the_status():
+    """A return puts the case back where it entered its pool (CLAUDE.md section 3)."""
+    assert check_transition("l1_analyst", "return_to_pool", "triaged", "low",
+                            {"reason": "x"}, is_owner=True).to_status == "new"
+    assert check_transition("ir_lead", "return_to_ir_pool", "investigating", "low",
+                            {"reason": "x"}, is_owner=True).to_status == "escalated"

@@ -36,6 +36,7 @@ POST_ROUTES = [
     (f"/incidents/{MISSING}/escalate", L1),
     (f"/incidents/{MISSING}/false-positive", WORKERS),
     (f"/incidents/{MISSING}/take", {"ir_lead"}),
+    (f"/incidents/{MISSING}/return-to-ir-pool", {"ir_lead"}),
     (f"/incidents/{MISSING}/take-over", {"ir_lead"}),
     (f"/incidents/{MISSING}/resolve", {"ir_lead"}),
     (f"/incidents/{MISSING}/close", {"ir_lead"}),
@@ -105,7 +106,7 @@ def test_post_without_csrf_is_refused(client, login):
 def test_login_wrong_password_same_message(client):
     from tests.conftest import csrf_from
     texts = []
-    for username in ("l1.analyst1", "no.such.user"):
+    for username in ("l1.analyst", "no.such.user"):
         token = csrf_from(client.get("/login").text)
         r = client.post("/login", data={"csrf_token": token, "username": username,
                                         "password": "definitely-wrong"})
