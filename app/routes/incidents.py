@@ -218,6 +218,16 @@ def take_over(incident_id: int, user: CurrentUser = Depends(require_role("ir_lea
     return _back(incident_id)
 
 
+@router.post("/{incident_id}/return-to-ir-pool")
+def return_to_ir_pool(incident_id: int, user: CurrentUser = Depends(require_role("ir_lead")),
+                      _csrf: None = Depends(verify_csrf),
+                      form: ReasonForm = Depends(form_model(ReasonForm))):
+    with get_conn(user) as conn:
+        workflow.apply_action(conn, user, incident_id, "return_to_ir_pool", reason=form.reason)
+        log_action(conn, user, "incident.return_to_ir_pool", incident_id, detail={"reason": form.reason})
+    return _back(incident_id)
+
+
 @router.post("/{incident_id}/resolve")
 def resolve(incident_id: int, user: CurrentUser = Depends(require_role("ir_lead")),
             _csrf: None = Depends(verify_csrf),
