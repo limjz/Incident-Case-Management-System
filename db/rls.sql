@@ -31,9 +31,10 @@ CREATE POLICY ir_select ON incidents FOR SELECT TO app_ir_lead
 CREATE POLICY ir_update ON incidents FOR UPDATE TO app_ir_lead
     USING ((SELECT app_actor()) IS NOT NULL AND deleted_at IS NULL) WITH CHECK (true);
 
--- Manager reads everything except soft-deleted rows. The audit log shows who deleted what and why.
+-- Manager reads everything, soft-deleted rows included, so a delete cannot hide a case
+-- from oversight. The trigger refuses any change to a deleted row. The audit log shows who and why.
 CREATE POLICY manager_select ON incidents FOR SELECT TO app_manager
-    USING ((SELECT app_actor()) IS NOT NULL AND deleted_at IS NULL);
+    USING ((SELECT app_actor()) IS NOT NULL);
 
 -- Admin: no policy and no grant, so no rows.
 
@@ -41,10 +42,26 @@ CREATE POLICY manager_select ON incidents FOR SELECT TO app_manager
 -- system_stats view) work without being a superuser, as on the VM. The web app never uses it.
 CREATE POLICY owner_all ON incidents FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true);
 
--- incident_notes and evidence follow the parent incident --------------------
--- The subquery runs under the caller's own incidents policies, so a child row is visible
--- only if the same person could see its incident.
-CREATE POLICY notes_select ON incident_notes FOR SELECT TO app_l1_analyst, app_ir_lead, app_manager
+-- incident_notes and evidence: who sees which rows ---------------------------
+-- The subqueries run under the caller's own incidents policies, so a child row is visible
+-- only if the same person could see its incident. On top of that, a case handed back to a
+-- pool looks fresh to the next person (need to know):
+--   L1 sees only the notes and evidence they wrote themselves. Only the analyst who picked a
+--     case up can write to it, so an analyst who picks it up again finds their own work.
+--   An IR lead sees everything written before escalation (the L1 work they need), their own
+--     rows, and rows written after the last return to the IR pool (ir_returned_at).
+--     Take over keeps the history, because it is not a return.
+--   The manager sees every row. Nothing is ever deleted: the audit log records each return.
+CREATE POLICY notes_select_l1 ON incident_notes FOR SELECT TO app_l1_analyst
+    USING (author_id = (SELECT app_actor())
+           AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = incident_notes.incident_id));
+CREATE POLICY notes_select_ir ON incident_notes FOR SELECT TO app_ir_lead
+    USING (EXISTS (SELECT 1 FROM incidents i WHERE i.id = incident_notes.incident_id
+                      AND (incident_notes.author_id = (SELECT app_actor())
+                           OR i.ir_returned_at IS NULL
+                           OR incident_notes.created_at < i.escalated_at
+                           OR incident_notes.created_at > i.ir_returned_at)));
+CREATE POLICY notes_select_manager ON incident_notes FOR SELECT TO app_manager
     USING (EXISTS (SELECT 1 FROM incidents i WHERE i.id = incident_notes.incident_id));
 CREATE POLICY notes_insert_l1 ON incident_notes FOR INSERT TO app_l1_analyst
     WITH CHECK (author_id = (SELECT app_actor())
@@ -56,7 +73,16 @@ CREATE POLICY notes_insert_ir ON incident_notes FOR INSERT TO app_ir_lead
                                 AND i.deleted_at IS NULL));
 CREATE POLICY owner_all ON incident_notes FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true);
 
-CREATE POLICY evidence_select ON evidence FOR SELECT TO app_l1_analyst, app_ir_lead, app_manager
+CREATE POLICY evidence_select_l1 ON evidence FOR SELECT TO app_l1_analyst
+    USING (added_by = (SELECT app_actor())
+           AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = evidence.incident_id));
+CREATE POLICY evidence_select_ir ON evidence FOR SELECT TO app_ir_lead
+    USING (EXISTS (SELECT 1 FROM incidents i WHERE i.id = evidence.incident_id
+                      AND (evidence.added_by = (SELECT app_actor())
+                           OR i.ir_returned_at IS NULL
+                           OR evidence.added_at < i.escalated_at
+                           OR evidence.added_at > i.ir_returned_at)));
+CREATE POLICY evidence_select_manager ON evidence FOR SELECT TO app_manager
     USING (EXISTS (SELECT 1 FROM incidents i WHERE i.id = evidence.incident_id));
 CREATE POLICY evidence_insert_l1 ON evidence FOR INSERT TO app_l1_analyst
     WITH CHECK (added_by = (SELECT app_actor())

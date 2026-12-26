@@ -37,6 +37,7 @@ CREATE TABLE incidents (
     -- The database sets every time below. The time of every other step is in audit_log.
     reported_at            timestamptz   NOT NULL DEFAULT now(),
     escalated_at           timestamptz,
+    ir_returned_at         timestamptz,        -- last return to the IR pool. Hides earlier leads' notes (rls.sql)
     resolved_at            timestamptz,
     updated_at             timestamptz   NOT NULL DEFAULT now(),
     deleted_at             timestamptz,        -- soft delete, never erase. Who and why: audit_log
@@ -170,9 +171,14 @@ BEGIN
             jsonb_build_object('incident_code', OLD.incident_code, 'reason', reason));
 
     ELSIF is_l1 AND step IN ('new>new', 'triaged>triaged')
-          AND ((OLD.picked_up_by IS NULL AND NEW.picked_up_by = actor)                -- pick up
-            OR (OLD.picked_up_by = actor AND NEW.picked_up_by IS NULL)) THEN          -- return to pool
-        result.picked_up_by := NEW.picked_up_by;
+          AND OLD.picked_up_by IS NULL AND NEW.picked_up_by = actor THEN              -- pick up
+        result.picked_up_by := actor;
+
+    -- Return to the L1 pool: back to new with nobody on it, as when it was reported.
+    -- Notes and evidence stay, but row-level security shows them only to their author.
+    ELSIF is_l1 AND step IN ('new>new', 'triaged>new')
+          AND OLD.picked_up_by = actor AND NEW.picked_up_by IS NULL THEN
+        result.picked_up_by := NULL;
 
     ELSIF is_l1 AND OLD.picked_up_by IS DISTINCT FROM actor THEN
         RAISE EXCEPTION 'incident %: pick it up first', OLD.id USING ERRCODE = 'check_violation';
@@ -206,6 +212,13 @@ BEGIN
     ELSIF is_ir AND step = 'escalated>investigating' THEN                        -- take
         result.assigned_to := actor;
 
+    -- Return to the IR pool: back to escalated with no owner. The next lead sees the L1
+    -- handoff, not the earlier leads' notes and evidence (rls.sql uses ir_returned_at).
+    ELSIF is_ir AND step = 'investigating>escalated' AND OLD.assigned_to = actor
+          AND NEW.assigned_to IS NULL THEN
+        result.assigned_to    := NULL;
+        result.ir_returned_at := now();
+
     ELSIF is_ir AND step IN ('investigating>investigating', 'resolved>resolved')
           AND OLD.assigned_to <> actor AND NEW.assigned_to = actor THEN          -- take over
         result.assigned_to := actor;
@@ -237,6 +250,7 @@ BEGIN
     -- Columns the database stamps are ignored in the request. Anything else must match.
     asked.updated_at         := result.updated_at;
     asked.escalated_at       := result.escalated_at;
+    asked.ir_returned_at     := result.ir_returned_at;
     asked.assigned_to        := CASE WHEN NEW.assigned_to IS DISTINCT FROM OLD.assigned_to
                                           AND NEW.assigned_to IS DISTINCT FROM actor
                                      THEN NEW.assigned_to ELSE result.assigned_to END;
