@@ -42,6 +42,8 @@ The password for every seeded account is the `SEED_USER_PASSWORD` value in your 
 | ir_lead | `ir.lead1`, `ir.lead2` |
 | l1_analyst | `l1.analyst1`, `l1.analyst2`, `l1.analyst3` |
 
+`python -m scripts.seed` creates the accounts above (the tests need them). `python -m scripts.seed --demo`, used on the VM, creates exactly one account per role instead: `admin`, `manager`, `ir.lead` and `l1.analyst`. Make more through the admin page.
+
 ## Common problems
 
 - **Port 5432 already in use** (`port is already allocated`). Another PostgreSQL is installed on your laptop. Windows: open `services.msc`, stop "postgresql-x64-..." and set it to Manual, then run `docker compose up -d db` again.

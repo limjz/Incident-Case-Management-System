@@ -1,10 +1,12 @@
 """Load synthetic users and incidents. Safe to run twice.
 
-    python -m scripts.seed
+    python -m scripts.seed            laptops and tests: two or three accounts per role
+    python -m scripts.seed --demo     the VM demo: exactly one account per role
 
 Connects as the owner account. Every seeded user gets SEED_USER_PASSWORD (argon2-hashed).
 All data is fake: example.com emails, documentation IP ranges only.
 """
+import argparse
 import random
 
 import psycopg
@@ -24,6 +26,14 @@ USERS = [
     ("l1.analyst2", "l1_analyst"),
     ("l1.analyst3", "l1_analyst"),
 ]
+# One account per role for the VM demo. More are created through the admin page.
+# The tests need the full USERS list (a second analyst and lead prove row-level security).
+DEMO_USERS = [
+    ("admin", "admin"),
+    ("manager", "manager"),
+    ("ir.lead", "ir_lead"),
+    ("l1.analyst", "l1_analyst"),
+]
 STATUSES = ["new", "triaged", "escalated", "investigating", "resolved", "closed", "false_positive"]
 SEVERITIES = ["low", "medium", "high", "critical"]
 CATEGORIES = ["phishing", "malware", "unauthorised access", "data leak",
@@ -35,8 +45,8 @@ def doc_ip(rng: random.Random) -> str:
     return f"{rng.choice(['192.0.2', '198.51.100'])}.{rng.randint(1, 254)}"
 
 
-def seed_users(conn, fake: Faker, password_hash: str) -> dict[str, int]:
-    for username, role in USERS:
+def seed_users(conn, fake: Faker, password_hash: str, users: list[tuple[str, str]]) -> dict[str, int]:
+    for username, role in users:
         conn.execute(
             """INSERT INTO users (username, email, password_hash, display_name, role)
                VALUES (%s, %s, %s, %s, %s)
@@ -44,13 +54,14 @@ def seed_users(conn, fake: Faker, password_hash: str) -> dict[str, int]:
             (username, f"{username}@example.com", password_hash, fake.name(), role),
         )
     rows = conn.execute("SELECT username, id FROM users WHERE username = ANY(%s)",
-                        ([u for u, _ in USERS],)).fetchall()
+                        ([u for u, _ in users],)).fetchall()
     return dict(rows)
 
 
-def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int]) -> int:
-    analysts = [ids[u] for u, r in USERS if r == "l1_analyst"]
-    leads = [ids[u] for u, r in USERS if r == "ir_lead"]
+def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int],
+                   users: list[tuple[str, str]]) -> int:
+    analysts = [ids[u] for u, r in users if r == "l1_analyst"]
+    leads = [ids[u] for u, r in users if r == "ir_lead"]
 
     for n in range(INCIDENT_COUNT):
         status = STATUSES[n % len(STATUSES)]
@@ -140,6 +151,10 @@ def seed_incidents(conn, fake: Faker, rng: random.Random, ids: dict[str, int]) -
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Load synthetic users and incidents.")
+    parser.add_argument("--demo", action="store_true",
+                        help="seed exactly one account per role (admin, manager, ir.lead, l1.analyst)")
+    users = DEMO_USERS if parser.parse_args().demo else USERS
     load_env_file()
     seed_password = require("SEED_USER_PASSWORD")
     fake = Faker("en_US")
@@ -147,12 +162,12 @@ def main() -> None:
     rng = random.Random(6344)
 
     with psycopg.connect(**owner_conninfo()) as conn:
-        ids = seed_users(conn, fake, PasswordHasher().hash(seed_password))
+        ids = seed_users(conn, fake, PasswordHasher().hash(seed_password), users)
         print(f"Users: {len(ids)} seeded accounts present")
         if conn.execute("SELECT count(*) FROM incidents").fetchone()[0]:
             print("Incidents already present, skipping incidents, notes and evidence")
         else:
-            print(f"Incidents: created {seed_incidents(conn, fake, rng, ids)}")
+            print(f"Incidents: created {seed_incidents(conn, fake, rng, ids, users)}")
     print("Done. Log in with a seeded username and SEED_USER_PASSWORD from your .env")
 
 
