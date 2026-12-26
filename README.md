@@ -37,12 +37,12 @@ The password for every seeded account is the `SEED_USER_PASSWORD` value in your 
 
 | Role | Username |
 | --- | --- |
-| admin | `admin1` |
-| manager | `manager1`, `manager2` |
-| ir_lead | `ir.lead1`, `ir.lead2` |
-| l1_analyst | `l1.analyst1`, `l1.analyst2`, `l1.analyst3` |
+| admin | `admin` |
+| manager | `manager` |
+| ir_lead | `ir.lead` |
+| l1_analyst | `l1.analyst` |
 
-`python -m scripts.seed` creates the accounts above (the tests need them). `python -m scripts.seed --demo`, used on the VM, creates exactly one account per role instead: `admin`, `manager`, `ir.lead` and `l1.analyst`. Make more through the admin page.
+One account per role, on laptops and on the VM. Make more through the admin page. The tests create their own extra accounts.
 
 ## Common problems
 

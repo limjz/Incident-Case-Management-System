@@ -16,10 +16,11 @@ Role values stored in `users.role`: `l1_analyst`, `ir_lead`, `manager`, `admin`.
 
 | Action | l1_analyst | ir_lead | manager | admin |
 | --- | --- | --- | --- | --- |
-| View incidents | the L1 pool and the cases they picked up | all | all except soft-deleted, read-only | no (system stats only) |
+| View incidents | the L1 pool and the cases they picked up | all | all, soft-deleted included, read-only | no (system stats only) |
 | Report | yes, into the L1 pool | no | no | no |
 | Pick up from the L1 pool | yes | no | no | no |
 | Return to the L1 pool, triage, escalate | own cases only | no | no | no |
+| Return to the IR pool | no | only the case owner | no | no |
 | Flag false positive | own cases, Low/Medium only, while new or triaged | any severity, from the queue or on a case they own | no | no |
 | Add evidence | own cases, while new or triaged | yes, while escalated or investigating | no | no |
 | Take, take over, reopen, soft-delete | no | yes | no | no |
@@ -40,20 +41,23 @@ Statuses: `new`, `triaged`, `escalated`, `investigating`, `resolved`, `closed`, 
 
 Two pools, no extra status. **L1 pool:** new or triaged cases with no `picked_up_by`. **IR pool:** escalated cases, with no `assigned_to` yet.
 
+A case returned to a pool starts fresh for the next person. Notes and evidence are never deleted, but row-level security (`db/rls.sql`) shows an analyst only the notes and evidence they wrote, so the same analyst picking it up again gets their own work back. An IR lead sees the L1 work and the handoff note, their own rows, and rows written since the last return to the IR pool. Managers see everything. The return reason goes to the audit log only.
+
 | Action | Who | From to | Needs |
 | --- | --- | --- | --- |
 | report | l1_analyst | to new | title, description, severity. Goes into the L1 pool |
 | pick up | l1_analyst | new or triaged, no status change | the case is in the L1 pool. That analyst works on it from now on |
-| return to pool | the analyst | new or triaged, no status change | written reason, saved as a note for the next analyst |
+| return to pool | the analyst | new or triaged to new | written reason, kept in the audit log only. Clears `picked_up_by` |
 | triage | the analyst | new to triaged | note |
 | escalate | the analyst | new or triaged to escalated | severity, category, handoff note. High and critical also need evidence |
 | flag false positive | see section 2 | new or triaged (L1), escalated or investigating (IR lead) to false_positive | note, saved as the resolution summary. Ends the case at once |
 | take | ir_lead | escalated to investigating | sets the owner to the person taking it |
+| return to IR pool | the owner | investigating to escalated | written reason, kept in the audit log only. Clears `assigned_to`, any IR lead can take it |
 | take over | ir_lead | investigating or resolved, no status change | written reason. The new lead becomes the owner |
 | resolve | the owner | investigating to resolved | note, saved as the resolution summary |
 | close | the owner | resolved to closed | none |
 | reopen | ir_lead | closed or false_positive to investigating | written reason, required. That lead becomes the owner |
-| soft-delete | ir_lead | any | written reason. Goes through `incident_delete()`, where the database writes the audit row itself. Hides the case from L1 and managers, never erases the row, cannot be undone |
+| soft-delete | ir_lead | any | written reason. Goes through `incident_delete()`, where the database writes the audit row itself. Hides the case from L1 and the pools. IR leads and managers still see it, read-only. Never erases the row, cannot be undone |
 
 After escalation the case is read-only for L1. `false_positive` is read-only for everyone until an IR lead reopens it. These rules live in `app/services/workflow.py` only. The database enforces them again with a trigger.
 
