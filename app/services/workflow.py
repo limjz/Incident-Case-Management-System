@@ -35,13 +35,14 @@ def _rule(roles, from_statuses, to_status, required=(), owner_only=False):
 ACTIONS: dict[str, Rule] = {
     "report":         _rule({"l1_analyst"}, (), "new", ("title", "description", "severity")),
     "pick_up":        _rule({"l1_analyst"}, {"new", "triaged"}, None),
-    "return_to_pool": _rule({"l1_analyst"}, {"new", "triaged"}, None, ("reason",)),
+    "return_to_pool": _rule({"l1_analyst"}, {"new", "triaged"}, "new", ("reason",)),
     "triage":         _rule({"l1_analyst"}, {"new"}, "triaged", ("note",)),
     "add_evidence":   _rule({"l1_analyst", "ir_lead"}, {"new", "triaged", "escalated", "investigating"},
                             None, ("description",)),
     "escalate":       _rule({"l1_analyst"}, {"new", "triaged"}, "escalated",
                             ("severity", "category", "handoff_note")),
     "take":           _rule({"ir_lead"}, {"escalated"}, "investigating"),
+    "return_to_ir_pool": _rule({"ir_lead"}, {"investigating"}, "escalated", ("reason",), owner_only=True),
     "take_over":      _rule({"ir_lead"}, {"investigating", "resolved"}, None, ("reason",)),
     "resolve":        _rule({"ir_lead"}, {"investigating"}, "resolved", ("note",), owner_only=True),
     "close":          _rule({"ir_lead"}, {"resolved"}, "closed", owner_only=True),
@@ -124,8 +125,9 @@ def allowed_actions(role: str, status: str, severity: str, is_owner: bool = Fals
 
 
 # Actions whose reason is saved as a note, so the next person on the case can read it.
-NOTE_PREFIX = {"reopen": "Reopened", "take_over": "Took over the case",
-               "return_to_pool": "Returned to the L1 pool"}
+# A return to a pool is not one of them: its reason goes to the audit log only, and the
+# next person sees a fresh case (db/rls.sql hides the earlier notes and evidence).
+NOTE_PREFIX = {"reopen": "Reopened", "take_over": "Took over the case"}
 
 
 def is_case_owner(user: "CurrentUser", incident: dict) -> bool:
@@ -193,8 +195,12 @@ def apply_action(conn: "psycopg.Connection", user: "CurrentUser", incident_id: i
                      (rule.to_status, user.id, incident_id))
     elif action == "pick_up":
         conn.execute("UPDATE incidents SET picked_up_by = %s WHERE id = %s", (user.id, incident_id))
-    elif action == "return_to_pool":
-        conn.execute("UPDATE incidents SET picked_up_by = NULL WHERE id = %s", (incident_id,))
+    elif action == "return_to_pool":      # back to new, as when it was reported
+        conn.execute("UPDATE incidents SET status = %s, picked_up_by = NULL WHERE id = %s",
+                     (rule.to_status, incident_id))
+    elif action == "return_to_ir_pool":   # back to escalated with no owner
+        conn.execute("UPDATE incidents SET status = %s, assigned_to = NULL WHERE id = %s",
+                     (rule.to_status, incident_id))
     elif action == "take_over":
         conn.execute("UPDATE incidents SET assigned_to = %s WHERE id = %s", (user.id, incident_id))
     elif action in ("resolve", "false_positive"):
