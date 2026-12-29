@@ -59,6 +59,7 @@
             {% if not u.pending_kind %}
             <form method="post" action="/users/{{ u.id }}/role">
               {{ csrf_input() }}
+              <h3>Change role</h3>
               <label for="role-{{ u.id }}">New role</label>
               <select id="role-{{ u.id }}" name="role" required>
                 {% for r in roles if r != u.role %}<option value="{{ r }}">{{ role_labels.get(r, r) }}</option>{% endfor %}
@@ -70,6 +71,7 @@
             {% endif %}
             <form method="post" action="/users/{{ u.id }}/{{ 'deactivate' if u.is_active else 'activate' }}">
               {{ csrf_input() }}
+              <h3>{{ "Deactivate account" if u.is_active else "Activate account" }}</h3>
               <label for="active-reason-{{ u.id }}">Reason</label>
               <input id="active-reason-{{ u.id }}" name="reason" maxlength="1000" required>
               <button type="submit" class="{{ 'btn-danger' if u.is_active else 'btn-ghost' }}">{{ "Deactivate now" if u.is_active else "Activate" }}</button>

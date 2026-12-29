@@ -148,19 +148,6 @@
       </div>
       {% endif %}
 
-      {% if "add_evidence" in actions %}
-      <div class="action">
-        <h3>Add evidence</h3>
-        <form method="post" action="/incidents/{{ incident.id }}/evidence" enctype="multipart/form-data">
-          {{ csrf_input() }}
-          <div class="field"><label for="ev-file">File (up to 5 MB)</label>
-            <input id="ev-file" name="file" type="file" required></div>
-          <div class="field"><label for="ev-desc">What does it show?</label>
-            <input id="ev-desc" name="description" maxlength="1000" required></div>
-          <button type="submit" class="btn-ghost">Add evidence</button>
-        </form>
-      </div>
-      {% endif %}
 
       {% if "escalate" in actions %}
       <div class="action">
@@ -178,24 +165,12 @@
           <div class="field"><label for="esc-note">Handoff note</label>
             <textarea id="esc-note" name="handoff_note" maxlength="2000" rows="3" required></textarea></div>
           <div class="field"><label class="check"><input type="checkbox" name="personal_data_involved" value="true"{% if incident.personal_data_involved %} checked{% endif %}> Personal data may be involved</label></div>
-          <p class="action-hint warn">High and critical cases need evidence first. After you escalate, this case is read-only for you.</p>
+          <p class="action-hint warn">High and critical cases need evidence first (Other actions, Add evidence). After you escalate, this case is read-only for you.</p>
           <button type="submit">Escalate to IR lead</button>
         </form>
       </div>
       {% endif %}
 
-      {% if "take_over" in actions %}
-      <div class="action">
-        <h3>Take over</h3>
-        <p class="action-hint">You become the owner in place of {{ incident.owner_name }}.</p>
-        <form method="post" action="/incidents/{{ incident.id }}/take-over">
-          {{ csrf_input() }}
-          <div class="field"><label for="over-reason">Reason for taking over</label>
-            <textarea id="over-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
-          <button type="submit" class="btn-ghost">Take over</button>
-        </form>
-      </div>
-      {% endif %}
 
       {% if "resolve" in actions %}
       <div class="action">
@@ -232,28 +207,82 @@
       </div>
       {% endif %}
 
-      {% if "false_positive" in actions %}
-      <div class="action">
-        <h3>Flag false positive</h3>
-        <form method="post" action="/incidents/{{ incident.id }}/false-positive">
-          {{ csrf_input() }}
-          <div class="field"><label for="fp-note">Why is this a false positive?</label>
-            <textarea id="fp-note" name="note" maxlength="5000" rows="3" required></textarea></div>
-          <button type="submit" class="btn-ghost">Flag false positive</button>
-        </form>
-      </div>
-      {% endif %}
 
-      {% if "return_to_pool" in actions %}
-      <div class="action">
-        <h3>Return to the L1 pool</h3>
-        <p class="action-hint">Another analyst can then pick it up. Your notes and evidence stay on the case.</p>
-        <form method="post" action="/incidents/{{ incident.id }}/return">
-          {{ csrf_input() }}
-          <div class="field"><label for="return-reason">Reason, for the next analyst</label>
-            <textarea id="return-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
-          <button type="submit" class="btn-ghost">Return to pool</button>
-        </form>
+
+      {%- set more = ["add_evidence", "false_positive", "take_over", "return_to_pool", "return_to_ir_pool"] | select("in", actions) | list %}
+      {% if more %}
+      <div class="action action-more">
+        <h3>Other actions</h3>
+        {% if "add_evidence" in actions %}
+        <details class="more">
+          <summary>Add evidence</summary>
+          <div class="more-body">
+            <form method="post" action="/incidents/{{ incident.id }}/evidence" enctype="multipart/form-data">
+              {{ csrf_input() }}
+              <div class="field"><label for="ev-file">File (up to 5 MB)</label>
+                <input id="ev-file" name="file" type="file" required></div>
+              <div class="field"><label for="ev-desc">What does it show?</label>
+                <input id="ev-desc" name="description" maxlength="1000" required></div>
+              <button type="submit" class="btn-ghost">Add evidence</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+        {% if "false_positive" in actions %}
+        <details class="more">
+          <summary>Flag false positive</summary>
+          <div class="more-body">
+            <form method="post" action="/incidents/{{ incident.id }}/false-positive">
+              {{ csrf_input() }}
+              <div class="field"><label for="fp-note">Why is this a false positive?</label>
+                <textarea id="fp-note" name="note" maxlength="5000" rows="3" required></textarea></div>
+              <button type="submit" class="btn-ghost">Flag false positive</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+        {% if "take_over" in actions %}
+        <details class="more">
+          <summary>Take over</summary>
+          <div class="more-body">
+            <p class="action-hint">You become the owner in place of {{ incident.owner_name }}.</p>
+            <form method="post" action="/incidents/{{ incident.id }}/take-over">
+              {{ csrf_input() }}
+              <div class="field"><label for="over-reason">Reason for taking over</label>
+                <textarea id="over-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
+              <button type="submit" class="btn-ghost">Take over</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+        {% if "return_to_pool" in actions %}
+        <details class="more">
+          <summary>Return to the L1 pool</summary>
+          <div class="more-body">
+            <p class="action-hint">Another analyst can then pick it up. Your notes and evidence stay on the case.</p>
+            <form method="post" action="/incidents/{{ incident.id }}/return">
+              {{ csrf_input() }}
+              <div class="field"><label for="return-reason">Reason, for the next analyst</label>
+                <textarea id="return-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
+              <button type="submit" class="btn-ghost">Return to pool</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+        {% if "return_to_ir_pool" in actions %}
+        <details class="more">
+          <summary>Return to the IR pool</summary>
+          <div class="more-body">
+            <p class="action-hint">The case goes back to escalated with no owner, and any IR lead can take it.</p>
+            <form method="post" action="/incidents/{{ incident.id }}/return-to-ir-pool">
+              {{ csrf_input() }}
+              <div class="field"><label for="ir-return-reason">Reason, kept in the audit log</label>
+                <textarea id="ir-return-reason" name="reason" maxlength="1000" rows="2" required></textarea></div>
+              <button type="submit" class="btn-ghost">Return to IR pool</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
       </div>
       {% endif %}
 

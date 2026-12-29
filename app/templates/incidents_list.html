@@ -1,6 +1,6 @@
 {# Data: user = {name, role}; incidents = list of {id, incident_code, title, status, severity, reported_at, analyst_name,
    owner_name, is_deleted}; view = str (the open tab); views = list of str (the tabs to show) #}
-{# The "Report incident" button appears only when the route's nav list already offers that page. The route still checks the role. #}
+{# Reporting is reached from the sidebar, so this page has no second "Report incident" button. #}
 {% extends "base.html" %}
 {% block title %}Incidents{% endblock %}
 {% block content %}
@@ -10,7 +10,6 @@
     <h1>Incidents</h1>
     <p class="page-sub">{{ incidents | length }} {{ "incident" if incidents | length == 1 else "incidents" }} shown</p>
   </div>
-  {% if can_report %}<a class="btn btn-primary" href="/incidents/new">Report incident</a>{% endif %}
 </div>
 
 {%- set view_labels = {"all": "All", "mine": "My cases",
