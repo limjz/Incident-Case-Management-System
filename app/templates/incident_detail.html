@@ -116,7 +116,6 @@
 
       {% if "pick_up" in actions %}
       <div class="action">
-        <h3>Pick up this case</h3>
         <p class="action-hint">It leaves the L1 pool and only you work on it.</p>
         <form method="post" action="/incidents/{{ incident.id }}/pick-up">
           {{ csrf_input() }}
@@ -127,7 +126,6 @@
 
       {% if "take" in actions %}
       <div class="action">
-        <h3>Take this case</h3>
         <p class="action-hint">You become the owner and it moves to investigating.</p>
         <form method="post" action="/incidents/{{ incident.id }}/take">
           {{ csrf_input() }}
@@ -186,11 +184,10 @@
 
       {% if "close" in actions %}
       <div class="action">
-        <h3>Close</h3>
         <p class="action-hint">Closing is final until an IR lead reopens it.</p>
         <form method="post" action="/incidents/{{ incident.id }}/close">
           {{ csrf_input() }}
-          <button type="submit">Close</button>
+          <button type="submit">Close this case</button>
         </form>
       </div>
       {% endif %}
