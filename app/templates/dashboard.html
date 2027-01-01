@@ -14,12 +14,11 @@
 <div class="page-head">
   <div>
     <h1>Dashboard</h1>
-    <p class="page-sub">
-      {%- if user.role == "l1_analyst" %}The L1 pool and the cases you picked up.
-      {%- elif user.role == "manager" %}All cases, read-only.
+    {% if user.role != "l1_analyst" %}<p class="page-sub">
+      {%- if user.role == "manager" %}All cases, read-only.
       {%- elif user.role == "admin" %}System counts only. Incident content is not shown to administrators.
       {%- else %}All cases, soft-deleted ones included.{% endif -%}
-    </p>
+    </p>{% endif %}
   </div>
   <div class="head-actions">
     {% if can_audit %}<a class="btn btn-ghost" href="/audit">Open audit log</a>{% endif %}

@@ -375,8 +375,7 @@ label.sev-medium { --c: #E2CC80; }
 label.sev-high { --c: #EDB884; }
 label.sev-critical { --c: #F0A3A3; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .5rem; }
-.next-steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .7rem; color: var(--text-2); font-size: .9rem; }
-.next-steps strong { color: var(--text); }
+.layout-app > main > .report-wrap { max-width: 48rem; }
 
 /* ---------- Error page ---------- */
 .error-wrap { display: flex; justify-content: center; padding: 3rem 0; }

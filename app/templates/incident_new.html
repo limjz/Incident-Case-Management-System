@@ -7,12 +7,10 @@
   <div>
     <p class="case-id mono"><a href="/incidents">Incidents</a> / New</p>
     <h1>Report an incident</h1>
-    <p class="page-sub">The case goes into the L1 pool with you as the reporter.</p>
   </div>
 </div>
 
-<div class="case-grid">
-  <div class="case-main">
+<div class="report-wrap">
     <form class="card report-form" method="post" action="/incidents/new">
       {{ csrf_input() }}
       <div class="field">
@@ -57,19 +55,5 @@
         <a class="btn btn-ghost" href="/incidents">Cancel</a>
       </div>
     </form>
-  </div>
-
-  <aside class="case-side">
-    <section class="card" aria-labelledby="next-h">
-      <h2 id="next-h">What happens next</h2>
-      <ol class="next-steps">
-        <li><strong>New.</strong> The case is logged and the report is written to the audit log.</li>
-        <li><strong>Pick up.</strong> You or another L1 analyst takes it from the pool.</li>
-        <li><strong>Triage.</strong> Add a note confirming what you checked.</li>
-        <li><strong>Add evidence.</strong> High and critical cases need at least one file before you can escalate.</li>
-        <li><strong>Hand on or rule out.</strong> Serious cases go to an IR lead. You can flag low and medium cases as false positives yourself.</li>
-      </ol>
-    </section>
-  </aside>
 </div>
 {% endblock %}
