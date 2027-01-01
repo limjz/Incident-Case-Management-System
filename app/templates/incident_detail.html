@@ -34,14 +34,12 @@
       {{ csrf_input() }}
       <button type="submit">Pick up this case</button>
     </form>
-    <span class="head-hint">Pick it up to start triage</span>
     {% endif %}
     {% if "take" in head_actions %}
     <form method="post" action="/incidents/{{ incident.id }}/take">
       {{ csrf_input() }}
       <button type="submit">Take this case</button>
     </form>
-    <span class="head-hint">You become the owner</span>
     {% endif %}
   </div>
   {% endif %}
@@ -156,13 +154,9 @@
       </dl>
     </section>
 
+    {% if side_actions %}
     <section class="card case-card">
       <h2>Actions</h2>
-      {% if not side_actions %}
-        {% if "pick_up" in head_actions %}<p class="muted">Pick up this case (top right) to triage, add evidence or escalate it.</p>
-        {% elif "take" in head_actions %}<p class="muted">Take this case (top right) to investigate and resolve it.</p>
-        {% else %}<p class="muted">No actions are open to you at this status. This case is read-only for your role.</p>{% endif %}
-      {% endif %}
 
       {% if "triage" in actions %}
       <div class="action">
@@ -330,6 +324,7 @@
       </div>
       {% endif %}
     </section>
+    {% endif %}
   </aside>
 </div>
 {% endblock %}

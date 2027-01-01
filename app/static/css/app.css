@@ -525,7 +525,6 @@ dialog.modal::backdrop { background: rgba(5, 7, 10, .65); }
 .case-crumbs a { color: var(--muted); }
 .case-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .case-head-actions form { margin: 0; }
-.head-hint { padding: .45rem .7rem; font-size: .8rem; color: #E2B47E; border: 1px solid #5A4527; border-radius: var(--radius-sm); background: rgba(226, 180, 126, .06); }
 
 .case-card > h2 { margin: 0 0 .9rem; padding-bottom: .65rem; font-size: 1rem; border-bottom: 1px solid var(--line); }
 dl.kv { display: grid; grid-template-columns: 1fr; gap: .6rem; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
