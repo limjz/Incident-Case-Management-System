@@ -502,3 +502,17 @@ dialog.modal::backdrop { background: rgba(5, 7, 10, .65); }
   position: sticky; bottom: -1.25rem; margin: 0 -1.25rem -1.25rem; padding: 1rem 1.25rem;
   display: flex; justify-content: flex-end; gap: .6rem; background: var(--panel); border-top: 1px solid var(--line);
 }
+
+/* ---------- Divider lines: under the top bar and between the sidebar links ---------- */
+/* The top bar stretches to both edges of the main area; its right padding keeps the
+   button and account menu lined up with the 90rem content column below. */
+.layout-app > main > .topbar {
+  max-width: none; min-height: 72px;
+  margin: -2rem calc(-1 * clamp(1rem, 4vw, 2.5rem)) 1.75rem;
+  padding: .75rem calc(clamp(1rem, 4vw, 2.5rem) + max(0px, (100% - 90rem) / 2));
+  border-bottom: 1px solid var(--line);
+}
+@media (min-width: 821px) {
+  .sidebar nav ul { gap: 0; }
+  .sidebar nav li { padding: .2rem 0; border-bottom: 1px solid var(--line); }
+}
