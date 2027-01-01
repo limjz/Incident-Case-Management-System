@@ -7,22 +7,47 @@
    actions = list of action names this user can take now: pick_up, return_to_pool, triage, add_evidence, escalate, false_positive,
              take, take_over, resolve, close, reopen, soft_delete;
    severities = list of str #}
-{# Which forms appear comes only from `actions`, decided by the route. The status bar is display only. #}
+{# Which forms appear comes only from `actions`, decided by the route. Pick up and Take sit in the header, the rest in the
+   Actions card. The status bar, queue label and hints are display only. #}
 {% extends "base.html" %}
 {% block title %}{{ incident.incident_code }}{% endblock %}
 {% block content %}
 {%- set steps = ["new", "triaged", "escalated", "investigating", "resolved", "closed"] -%}
 {%- set current = steps.index(incident.status) if incident.status in steps else -1 -%}
 
-<div class="page-head">
-  <div>
-    <p class="case-id mono"><a href="/incidents">Incidents</a> / {{ incident.incident_code }}</p>
-    <h1 class="case-title">{{ incident.title }}</h1>
-    <div class="chip-row">
+{%- set head_actions = actions | select("in", ["pick_up", "take"]) | list -%}
+{%- set side_actions = actions | reject("in", ["pick_up", "take"]) | list -%}
+<header class="case-head">
+  <div class="case-head-text">
+    <h1 class="case-title"><span class="mono case-code">{{ incident.incident_code }}</span> <span class="case-dash" aria-hidden="true">&mdash;</span> {{ incident.title }}</h1>
+    <p class="case-crumbs"><a href="/incidents">Incidents</a> &rsaquo; {{ incident.category or "No category yet" }}
       <span class="chip chip-{{ incident.status }}">{{ incident.status | replace("_", " ") }}</span>
       <span class="chip chip-{{ incident.severity }}">{{ incident.severity }}</span>
       {% if incident.personal_data_involved %}<span class="chip chip-high">Personal data</span>{% endif %}
       {% if incident.is_deleted %}<span class="chip chip-deleted">Deleted</span>{% endif %}
+    </p>
+  </div>
+  {% if head_actions %}
+  <div class="case-head-actions">
+    {% if "pick_up" in head_actions %}
+    <form method="post" action="/incidents/{{ incident.id }}/pick-up">
+      {{ csrf_input() }}
+      <button type="submit">Pick up this case</button>
+    </form>
+    <span class="head-hint">Pick it up to start triage</span>
+    {% endif %}
+    {% if "take" in head_actions %}
+    <form method="post" action="/incidents/{{ incident.id }}/take">
+      {{ csrf_input() }}
+      <button type="submit">Take this case</button>
+    </form>
+    <span class="head-hint">You become the owner</span>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+
+{% if incident.is_deleted %}<span class="chip chip-deleted">Deleted</span>{% endif %}
     </div>
   </div>
 </div>
@@ -46,28 +71,31 @@
 
 <div class="case-grid">
   <div class="case-main">
-    <section class="card">
-      <h2>Details</h2>
-      <dl class="dl-plain">
-        <dt>Category</dt><dd>{{ incident.category or "-" }}</dd>
-        <dt>Reporter</dt><dd>{{ incident.reporter_name }}</dd>
-        <dt>L1 analyst</dt><dd>{% if incident.analyst_name %}{{ incident.analyst_name }}{% else %}<span class="muted">In the L1 pool</span>{% endif %}</dd>
-        <dt>IR lead</dt><dd>{% if incident.owner_name %}{{ incident.owner_name }}{% elif incident.status == "escalated" %}<span class="muted">In the IR pool</span>{% else %}<span class="muted">-</span>{% endif %}</dd>
-        <dt>Reported</dt><dd class="mono">{{ incident.reported_at.strftime("%Y-%m-%d %H:%M") }}</dd>
-        {% if incident.escalated_at %}<dt>Escalated</dt><dd class="mono">{{ incident.escalated_at.strftime("%Y-%m-%d %H:%M") }}</dd>{% endif %}
-        {% if incident.resolved_at %}<dt>Resolved</dt><dd class="mono">{{ incident.resolved_at.strftime("%Y-%m-%d %H:%M") }}</dd>
-        <dt>Resolved by</dt><dd>{{ incident.resolver_name }}</dd>{% endif %}
-        <dt>Updated</dt><dd class="mono">{{ incident.updated_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+    <section class="card case-card">
+      <h2>Incident details</h2>
+      <dl class="kv kv-2">
+        <div><dt>Case</dt><dd class="mono">{{ incident.incident_code }}</dd></div>
+        <div><dt>Severity</dt><dd>{{ incident.severity | capitalize }}</dd></div>
+        <div><dt>Status</dt><dd><strong>{{ incident.status | replace("_", " ") | capitalize }}</strong></dd></div>
+        <div><dt>Category</dt><dd>{{ incident.category or "-" }}</dd></div>
+        <div><dt>Queue</dt><dd>{% if not incident.analyst_name and incident.status in ["new", "triaged"] %}L1 pool{% elif incident.status == "escalated" and not incident.owner_name %}IR pool{% else %}-{% endif %}</dd></div>
+        <div><dt>Personal data</dt><dd>{{ "Yes" if incident.personal_data_involved else "No" }}</dd></div>
       </dl>
-      <h3>Description</h3>
-      <p class="prose">{{ incident.description }}</p>
+      <div class="text-box">
+        <p class="text-box-label">Description (reporter)</p>
+        <p class="prose">{{ incident.description }}</p>
+      </div>
       {% if incident.handoff_note %}
-      <h3>Handoff note</h3>
-      <blockquote class="quote prose">{{ incident.handoff_note }}</blockquote>
+      <div class="text-box">
+        <p class="text-box-label">Handoff note (L1 to IR)</p>
+        <blockquote class="prose">{{ incident.handoff_note }}</blockquote>
+      </div>
       {% endif %}
       {% if incident.resolution_summary %}
-      <h3>Outcome</h3>
-      <blockquote class="quote prose">{{ incident.resolution_summary }}</blockquote>
+      <div class="text-box text-box-outcome">
+        <p class="text-box-label">Outcome</p>
+        <blockquote class="prose">{{ incident.resolution_summary }}</blockquote>
+      </div>
       {% endif %}
     </section>
 
@@ -107,31 +135,33 @@
     {% endif %}
   </div>
 
-  <aside class="case-side" aria-label="Actions">
-    <section class="card">
+  <aside class="case-side" aria-label="People, timeline and actions">
+    <section class="card case-card">
+      <h2>People</h2>
+      <dl class="kv">
+        <div><dt>Reporter</dt><dd>{{ incident.reporter_name }}</dd></div>
+        <div><dt>L1 analyst</dt><dd>{% if incident.analyst_name %}{{ incident.analyst_name }}{% else %}<span class="muted">In the L1 pool</span>{% endif %}</dd></div>
+        <div><dt>IR lead</dt><dd>{% if incident.owner_name %}{{ incident.owner_name }}{% elif incident.status == "escalated" %}<span class="muted">In the IR pool</span>{% else %}<span class="muted">-</span>{% endif %}</dd></div>
+        {% if incident.resolver_name %}<div><dt>Resolved by</dt><dd>{{ incident.resolver_name }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    <section class="card case-card">
+      <h2>Timeline</h2>
+      <dl class="kv">
+        <div><dt>Reported</dt><dd class="mono">{{ incident.reported_at.strftime("%Y-%m-%d %H:%M") }}</dd></div>
+        {% if incident.escalated_at %}<div><dt>Escalated</dt><dd class="mono">{{ incident.escalated_at.strftime("%Y-%m-%d %H:%M") }}</dd></div>{% endif %}
+        {% if incident.resolved_at %}<div><dt>Resolved</dt><dd class="mono">{{ incident.resolved_at.strftime("%Y-%m-%d %H:%M") }}</dd></div>{% endif %}
+        <div><dt>Updated</dt><dd class="mono">{{ incident.updated_at.strftime("%Y-%m-%d %H:%M") }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="card case-card">
       <h2>Actions</h2>
-      {% if not actions %}
-      <p class="muted">No actions are open to you at this status. This case is read-only for your role.</p>
-      {% endif %}
-
-      {% if "pick_up" in actions %}
-      <div class="action">
-        <p class="action-hint">It leaves the L1 pool and only you work on it.</p>
-        <form method="post" action="/incidents/{{ incident.id }}/pick-up">
-          {{ csrf_input() }}
-          <button type="submit" class="btn-block">Pick up this case</button>
-        </form>
-      </div>
-      {% endif %}
-
-      {% if "take" in actions %}
-      <div class="action">
-        <p class="action-hint">You become the owner and it moves to investigating.</p>
-        <form method="post" action="/incidents/{{ incident.id }}/take">
-          {{ csrf_input() }}
-          <button type="submit" class="btn-block">Take this case</button>
-        </form>
-      </div>
+      {% if not side_actions %}
+        {% if "pick_up" in head_actions %}<p class="muted">Pick up this case (top right) to triage, add evidence or escalate it.</p>
+        {% elif "take" in head_actions %}<p class="muted">Take this case (top right) to investigate and resolve it.</p>
+        {% else %}<p class="muted">No actions are open to you at this status. This case is read-only for your role.</p>{% endif %}
       {% endif %}
 
       {% if "triage" in actions %}
