@@ -1,6 +1,8 @@
 {# Data: user = {name, role}; incidents = list of {id, incident_code, title, status, severity, reported_at, analyst_name,
    owner_name, is_deleted}; view = str (the open tab); views = list of str (the tabs to show) #}
 {# Reporting is reached from the sidebar, so this page has no second "Report incident" button. #}
+{# Layout follows a help-desk queue: tabs, table, count, then filters. The status, severity and search filters only
+   show or hide rows already on the page (static/js/incidents-filter.js). Row-level security already chose the rows. #}
 {% extends "base.html" %}
 {% block title %}Incidents{% endblock %}
 {% block content %}
@@ -8,14 +10,13 @@
 <div class="page-head">
   <div>
     <h1>Incidents</h1>
-    <p class="page-sub">{{ incidents | length }} {{ "incident" if incidents | length == 1 else "incidents" }} shown</p>
   </div>
 </div>
 
 {%- set view_labels = {"all": "All", "mine": "My cases",
     "pool": {"l1_analyst": "L1 pool", "ir_lead": "IR pool"}.get(user.role, "Waiting in a pool")} %}
-<nav class="view-tabs" aria-label="Filter incidents">
-  {% for v in views %}<a href="/incidents?view={{ v }}"{% if v == view %} aria-current="page"{% endif %}>{{ view_labels[v] }}</a>{% endfor %}
+<nav class="queue-tabs" aria-label="Incident queues">
+  {% for v in views %}<a href="/incidents?view={{ v }}"{% if v == view %} aria-current="page"{% endif %}>{{ view_labels[v] }}{% if v == view %} <span class="tab-count">{{ incidents | length }}</span>{% endif %}</a>{% endfor %}
 </nav>
 
 <div class="table-wrap">
@@ -33,7 +34,7 @@
   </thead>
   <tbody>
     {% for i in incidents %}
-    <tr{% if i.is_deleted %} class="is-deleted"{% endif %}>
+    <tr data-status="{{ i.status }}" data-severity="{{ i.severity }}" data-search="{{ (i.incident_code ~ ' ' ~ i.title) | lower }}"{% if i.is_deleted %} class="is-deleted"{% endif %}>
       <td class="mono nowrap">{{ i.incident_code }}</td>
       <td class="cell-title">
         <a href="/incidents/{{ i.id }}">{{ i.title }}</a>
@@ -48,7 +49,50 @@
     {% else %}
     <tr><td colspan="7" class="empty">No incidents to show.</td></tr>
     {% endfor %}
+    <tr data-no-match hidden><td colspan="7" class="empty">No incidents match these filters.</td></tr>
   </tbody>
 </table>
 </div>
+<p class="queue-count">Number of incidents: <strong data-filter-count>{{ incidents | length }}</strong></p>
+
+{% if incidents %}
+{%- set status_labels = {"new": "New", "triaged": "Triaged", "escalated": "Escalated", "investigating": "Investigating",
+    "resolved": "Resolved", "closed": "Closed", "false_positive": "False positive"} -%}
+<div class="queue-filters" data-incident-filter hidden>
+  <section class="card" aria-labelledby="show-h">
+    <h2 id="show-h">Show incidents</h2>
+    <div class="filter-group">
+      <div class="filter-side">
+        <span class="filter-name">Status</span>
+        <button type="button" class="link-btn" data-select="status" data-value="all">Select all</button>
+        <button type="button" class="link-btn" data-select="status" data-value="none">Deselect all</button>
+      </div>
+      <div class="filter-options">
+        {% for s, label in status_labels.items() %}
+        <label class="check"><input type="checkbox" data-filter="status" value="{{ s }}" checked> <span class="chip chip-{{ s }}">{{ label }}</span></label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="filter-group">
+      <div class="filter-side">
+        <span class="filter-name">Severity</span>
+        <button type="button" class="link-btn" data-select="severity" data-value="all">Select all</button>
+        <button type="button" class="link-btn" data-select="severity" data-value="none">Deselect all</button>
+      </div>
+      <div class="filter-options">
+        {% for s in ["low", "medium", "high", "critical"] %}
+        <label class="check"><input type="checkbox" data-filter="severity" value="{{ s }}" checked> <span class="chip chip-{{ s }}">{{ s | capitalize }}</span></label>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="find-h">
+    <h2 id="find-h">Find a case</h2>
+    <label for="case-search">Case code or title</label>
+    <input id="case-search" type="search" data-filter-search placeholder="e.g. INC-2026-0013 or phishing" autocomplete="off">
+  </section>
+</div>
+{% endif %}
 {% endblock %}
+{% block scripts %}<script src="/static/js/incidents-filter.js" defer></script>{% endblock %}

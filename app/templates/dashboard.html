@@ -8,8 +8,6 @@
 {%- set status_labels = {"new": "New", "triaged": "Triaged", "escalated": "Escalated", "investigating": "Investigating",
     "resolved": "Resolved", "closed": "Closed", "false_positive": "False positive"} -%}
 {%- set role_labels = {"l1_analyst": "L1 analyst", "ir_lead": "IR lead", "manager": "Manager / auditor", "admin": "Administrator"} -%}
-{%- set can_report = nav | selectattr("url", "equalto", "/incidents/new") | list | length > 0 -%}
-{%- set can_list = nav | selectattr("url", "equalto", "/incidents") | list | length > 0 -%}
 {%- set can_audit = nav | selectattr("url", "equalto", "/audit") | list | length > 0 -%}
 {%- set can_users = nav | selectattr("url", "equalto", "/users") | list | length > 0 -%}
 
@@ -24,10 +22,8 @@
     </p>
   </div>
   <div class="head-actions">
-    {% if can_list %}<a class="btn btn-ghost" href="/incidents">View incidents</a>{% endif %}
     {% if can_audit %}<a class="btn btn-ghost" href="/audit">Open audit log</a>{% endif %}
     {% if can_users %}<a class="btn btn-ghost" href="/users">Manage users</a>{% endif %}
-    {% if can_report %}<a class="btn btn-primary" href="/incidents/new">Report incident</a>{% endif %}
   </div>
 </div>
 

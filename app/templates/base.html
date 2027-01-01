@@ -1,5 +1,6 @@
 {# Data: user = {name, role} or None; nav = list of {label, url} (already filtered by role) #}
 {# request comes from TemplateResponse; it is used only to highlight the current menu link. #}
+{# Change password lives in the account menu (top right), so the sidebar skips that nav item. Display only: the route still checks the role. #}
 {%- set role_labels = {"l1_analyst": "L1 analyst", "ir_lead": "IR lead", "manager": "Manager / auditor", "admin": "Admin"} -%}
 <!DOCTYPE html>
 <html lang="en">
@@ -20,24 +21,11 @@
     <nav aria-label="Main">
       <p class="nav-heading">{{ role_labels.get(user.role, user.role) }}</p>
       <ul>
-        {% for item in nav %}
+        {% for item in nav if item.url != "/password" %}
         <li><a href="{{ item.url }}"{% if request and request.url.path == item.url %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
         {% endfor %}
       </ul>
     </nav>
-    <div class="sidebar-foot">
-      <div class="who">
-        <span class="avatar" aria-hidden="true">{{ user.name[:1] | upper }}</span>
-        <span class="who-text">
-          <span class="who-name">{{ user.name }}</span>
-          <span class="who-role">{{ role_labels.get(user.role, user.role) }}</span>
-        </span>
-      </div>
-      <form method="post" action="/logout">
-        {{ csrf_input() }}
-        <button type="submit" class="btn-ghost btn-block">Log out</button>
-      </form>
-    </div>
   </aside>
   {% else %}
   <header class="public-header">
@@ -48,8 +36,42 @@
   </header>
   {% endif %}
   <main id="content">
+    {% if user %}
+    <header class="topbar">
+      <details class="user-menu" data-user-menu>
+        <summary aria-label="Account menu for {{ user.name }}">
+          <span class="avatar" aria-hidden="true">{{ user.name[:1] | upper }}</span>
+          <span class="who-text">
+            <span class="who-name">{{ user.name }}</span>
+            <span class="who-role">{{ role_labels.get(user.role, user.role) }}</span>
+          </span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </summary>
+        <div class="menu-panel">
+          <div class="menu-head">
+            <span class="avatar avatar-lg" aria-hidden="true">{{ user.name[:1] | upper }}</span>
+            <span class="who-text">
+              <span class="who-name">{{ user.name }}</span>
+              <span class="who-role">{{ role_labels.get(user.role, user.role) }}</span>
+            </span>
+          </div>
+          <div class="menu-body">
+            <a class="btn btn-ghost btn-block" href="/password"{% if request and request.url.path == "/password" %} aria-current="page"{% endif %}>Change password</a>
+          </div>
+          <form class="menu-foot" method="post" action="/logout">
+            {{ csrf_input() }}
+            <button type="submit" class="menu-logout">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+              Log out
+            </button>
+          </form>
+        </div>
+      </details>
+    </header>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
+{% if user %}<script src="/static/js/user-menu.js" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>
