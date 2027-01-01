@@ -1,6 +1,9 @@
 {# Data: user = {name, role} or None; nav = list of {label, url} (already filtered by role) #}
 {# request comes from TemplateResponse; it is used only to highlight the current menu link. #}
-{# Change password lives in the account menu (top right), so the sidebar skips that nav item. Display only: the route still checks the role. #}
+{# Change password lives in the account menu and New incident is a top-bar button, so the sidebar skips those two nav items.
+   Display only: the routes still check the role. can_report only mirrors the nav list the route already filtered. #}
+{%- set can_report = nav | selectattr("url", "equalto", "/incidents/new") | list | length > 0 -%}
+{%- set on_report_page = request and request.url.path == "/incidents/new" -%}
 {%- set role_labels = {"l1_analyst": "L1 analyst", "ir_lead": "IR lead", "manager": "Manager / auditor", "admin": "Admin"} -%}
 <!DOCTYPE html>
 <html lang="en">
@@ -21,7 +24,7 @@
     <nav aria-label="Main">
       <p class="nav-heading">{{ role_labels.get(user.role, user.role) }}</p>
       <ul>
-        {% for item in nav if item.url != "/password" %}
+        {% for item in nav if item.url not in ("/password", "/incidents/new") %}
         <li><a href="{{ item.url }}"{% if request and request.url.path == item.url %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
         {% endfor %}
       </ul>
@@ -38,6 +41,9 @@
   <main id="content">
     {% if user %}
     <header class="topbar">
+      {% if can_report %}<a class="btn btn-primary" href="/incidents/new"{% if not on_report_page %} data-open-dialog="new-incident"{% endif %}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        New incident</a>{% endif %}
       <details class="user-menu" data-user-menu>
         <summary aria-label="Account menu for {{ user.name }}">
           <span class="avatar" aria-hidden="true">{{ user.name[:1] | upper }}</span>
@@ -70,8 +76,20 @@
     </header>
     {% endif %}
     {% block content %}{% endblock %}
+    {% if can_report and not on_report_page %}
+    <dialog class="modal" id="new-incident" aria-labelledby="new-incident-h">
+      <div class="modal-head">
+        <h2 id="new-incident-h">New incident</h2>
+        <button type="button" class="modal-close" data-close-dialog aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      {% with in_dialog = true, form_class = "report-form modal-body" %}{% include "_incident_form.html" %}{% endwith %}
+    </dialog>
+    {% endif %}
   </main>
 {% if user %}<script src="/static/js/user-menu.js" defer></script>{% endif %}
+{% if can_report and not on_report_page %}<script src="/static/js/modal.js" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,59 +1,16 @@
 {# Data: user = {name, role}; severities = list of str #}
 {# Fields: title, description, severity, category, personal_data_involved. Severity is a radio group; the first option is checked, as the old select was. #}
 {% extends "base.html" %}
-{% block title %}Report incident{% endblock %}
+{% block title %}New incident{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <p class="case-id mono"><a href="/incidents">Incidents</a> / New</p>
-    <h1>Report an incident</h1>
+    <h1>New incident</h1>
   </div>
 </div>
 
 <div class="report-wrap">
-    <form class="card report-form" method="post" action="/incidents/new">
-      {{ csrf_input() }}
-      <div class="field">
-        <label for="title">Title</label>
-        <input id="title" name="title" maxlength="200" required aria-describedby="title-hint"
-               placeholder="e.g. Phishing email reported by finance">
-        <p class="field-hint" id="title-hint">One line, up to 200 characters.</p>
-      </div>
-
-      <div class="field">
-        <label for="description">Description</label>
-        <textarea id="description" name="description" maxlength="5000" rows="7" required aria-describedby="desc-hint"
-                  placeholder="What was seen, where, and when. Hosts, IPs and file names help the IR lead."></textarea>
-        <p class="field-hint" id="desc-hint">Up to 5000 characters. Never paste passwords or other secrets.</p>
-      </div>
-
-      <fieldset class="field sev-group">
-        <legend>Severity</legend>
-        <div class="sev-options">
-          {% for s in severities %}
-          <label class="sev-option sev-{{ s }}">
-            <input type="radio" name="severity" value="{{ s }}" required{% if loop.first %} checked{% endif %}>
-            <span>{{ s }}</span>
-          </label>
-          {% endfor %}
-        </div>
-      </fieldset>
-
-      <div class="field">
-        <label for="category">Category <span class="optional">(optional)</span></label>
-        <input id="category" name="category" maxlength="50" aria-describedby="cat-hint" placeholder="e.g. phishing, malware, data leak">
-        <p class="field-hint" id="cat-hint">Up to 50 characters. You can set it later when you escalate.</p>
-      </div>
-
-      <div class="field">
-        <label class="check"><input type="checkbox" name="personal_data_involved" value="true"> Personal data may be involved</label>
-        <p class="field-hint">Tick this if customer or staff details could have leaked. It may need a PDPA breach report.</p>
-      </div>
-
-      <div class="form-actions">
-        <button type="submit">Report incident</button>
-        <a class="btn btn-ghost" href="/incidents">Cancel</a>
-      </div>
-    </form>
+    {% include "_incident_form.html" %}
 </div>
 {% endblock %}

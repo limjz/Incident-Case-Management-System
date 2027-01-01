@@ -1,0 +1,49 @@
+{# The "New incident" form, used by incident_new.html (full page) and the pop-up in base.html.
+   Posts to /incidents/new; the route checks the role and CSRF token and opens the new case.
+   Optional: in_dialog (Cancel closes the pop-up), form_class.
+   severities comes from the route on /incidents/new; other pages fall back to the four values in the schema. #}
+{%- set severity_list = severities if severities is defined else ["low", "medium", "high", "critical"] -%}
+<form class="{{ form_class | default('card report-form') }}" method="post" action="/incidents/new">
+  {{ csrf_input() }}
+  <div class="field">
+    <label for="title">Title</label>
+    <input id="title" name="title" maxlength="200" required aria-describedby="title-hint"
+           placeholder="e.g. Phishing email reported by finance">
+    <p class="field-hint" id="title-hint">One line, up to 200 characters.</p>
+  </div>
+
+  <div class="field">
+    <label for="description">Description</label>
+    <textarea id="description" name="description" maxlength="5000" rows="7" required aria-describedby="desc-hint"
+              placeholder="What was seen, where, and when. Hosts, IPs and file names help the IR lead."></textarea>
+    <p class="field-hint" id="desc-hint">Up to 5000 characters. Never paste passwords or other secrets.</p>
+  </div>
+
+  <fieldset class="field sev-group">
+    <legend>Severity</legend>
+    <div class="sev-options">
+      {% for s in severity_list %}
+      <label class="sev-option sev-{{ s }}">
+        <input type="radio" name="severity" value="{{ s }}" required{% if loop.first %} checked{% endif %}>
+        <span>{{ s }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <div class="field">
+    <label for="category">Category <span class="optional">(optional)</span></label>
+    <input id="category" name="category" maxlength="50" aria-describedby="cat-hint" placeholder="e.g. phishing, malware, data leak">
+    <p class="field-hint" id="cat-hint">Up to 50 characters. You can set it later when you escalate.</p>
+  </div>
+
+  <div class="field">
+    <label class="check"><input type="checkbox" name="personal_data_involved" value="true"> Personal data may be involved</label>
+    <p class="field-hint">Tick this if customer or staff details could have leaked. It may need a PDPA breach report.</p>
+  </div>
+
+  <div class="form-actions">
+    {% if in_dialog %}<button type="button" class="btn-ghost" data-close-dialog>Cancel</button>{% else %}<a class="btn btn-ghost" href="/incidents">Cancel</a>{% endif %}
+    <button type="submit">Create incident</button>
+  </div>
+</form>

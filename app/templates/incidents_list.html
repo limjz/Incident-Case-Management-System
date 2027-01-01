@@ -1,13 +1,12 @@
 {# Data: user = {name, role}; incidents = list of {id, incident_code, title, status, severity, reported_at, analyst_name,
    owner_name, is_deleted}; view = str (the open tab); views = list of str (the tabs to show) #}
-{# Reporting is reached from the sidebar, so this page has no second "Report incident" button. #}
+{# New incidents start from the "New incident" button in the top bar (base.html), so this page has no second one. #}
 {# Layout follows a help-desk queue: tabs, table, count, then filters. The status, severity and search filters only
    show or hide rows already on the page (static/js/incidents-filter.js), 10 rows per page. Row-level security already chose the rows.
    Paging is in the browser only; the route still sends up to 200 rows. #}
 {% extends "base.html" %}
 {% block title %}Incidents{% endblock %}
 {% block content %}
-{%- set can_report = nav | selectattr("url", "equalto", "/incidents/new") | list | length > 0 -%}
 <div class="page-head">
   <div>
     <h1>Incidents</h1>

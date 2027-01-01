@@ -480,3 +480,25 @@ input[type="file"]::file-selector-button:hover { background: rgba(150, 160, 175,
 .pager button:hover { color: var(--text); background: var(--panel-raised); border-color: var(--line); }
 .pager button[aria-current="page"] { color: var(--text); background: var(--panel-raised); border-color: var(--line-strong); font-weight: 600; }
 .pager button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* ---------- Top bar button and pop-up windows ---------- */
+.topbar { align-items: center; gap: .75rem; }
+.topbar .btn-primary { gap: .4rem; }
+dialog.modal {
+  width: min(38rem, calc(100vw - 2rem)); max-height: calc(100vh - 3rem); padding: 0; overflow: hidden;
+  color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+}
+dialog.modal[open] { display: flex; flex-direction: column; }
+dialog.modal::backdrop { background: rgba(5, 7, 10, .65); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+.modal-head h2 { margin: 0; font-size: 1.1rem; }
+.modal-close, button.modal-close[type="button"] {
+  min-height: 34px; width: 34px; padding: 0; color: var(--muted); background: transparent; border: 1px solid transparent;
+}
+.modal-close:hover { color: var(--text); background: var(--panel-raised); border-color: var(--line); }
+.modal-body { margin: 0; padding: 1.25rem; overflow-y: auto; }
+.modal-body .form-actions {
+  position: sticky; bottom: -1.25rem; margin: 0 -1.25rem -1.25rem; padding: 1rem 1.25rem;
+  display: flex; justify-content: flex-end; gap: .6rem; background: var(--panel); border-top: 1px solid var(--line);
+}
