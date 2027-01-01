@@ -2,7 +2,8 @@
    owner_name, is_deleted}; view = str (the open tab); views = list of str (the tabs to show) #}
 {# Reporting is reached from the sidebar, so this page has no second "Report incident" button. #}
 {# Layout follows a help-desk queue: tabs, table, count, then filters. The status, severity and search filters only
-   show or hide rows already on the page (static/js/incidents-filter.js). Row-level security already chose the rows. #}
+   show or hide rows already on the page (static/js/incidents-filter.js), 10 rows per page. Row-level security already chose the rows.
+   Paging is in the browser only; the route still sends up to 200 rows. #}
 {% extends "base.html" %}
 {% block title %}Incidents{% endblock %}
 {% block content %}
@@ -53,7 +54,8 @@
   </tbody>
 </table>
 </div>
-<p class="queue-count">Number of incidents: <strong data-filter-count>{{ incidents | length }}</strong></p>
+<nav class="pager" data-pager aria-label="Incident pages" hidden></nav>
+<p class="queue-count">Number of incidents: <strong data-filter-count>{{ incidents | length }}</strong><span data-page-info hidden> | Number of pages: <strong data-page-count>1</strong></span></p>
 
 {% if incidents %}
 {%- set status_labels = {"new": "New", "triaged": "Triaged", "escalated": "Escalated", "investigating": "Investigating",

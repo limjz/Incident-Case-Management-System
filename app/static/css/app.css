@@ -468,3 +468,11 @@ input[type="file"]::file-selector-button:hover { background: rgba(150, 160, 175,
 }
 .link-btn:hover { color: var(--text); background: none; }
 .queue-filters input[type="search"] { max-width: 28rem; }
+.pager { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; margin: -.5rem 0 .75rem; }
+.pager button, .pager button[type="button"] {
+  min-width: 34px; min-height: 34px; padding: 0 .55rem; font-size: .85rem;
+  color: var(--text-2); background: transparent; border: 1px solid transparent;
+}
+.pager button:hover { color: var(--text); background: var(--panel-raised); border-color: var(--line); }
+.pager button[aria-current="page"] { color: var(--text); background: var(--panel-raised); border-color: var(--line-strong); font-weight: 600; }
+.pager button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
