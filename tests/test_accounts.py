@@ -1,9 +1,11 @@
 """Accounts: creation, manager approval, lockout, first password and session cut-off."""
 import re
 import secrets
+import time
 
 import pytest
 
+from app import auth
 from app.db import get_conn, get_login_conn
 from tests.conftest import USERNAMES, csrf_from, needs_db
 
@@ -138,6 +140,46 @@ def test_five_wrong_passwords_lock_the_account(client, new_user, users):
     with get_conn(users["manager"]) as conn:
         assert conn.execute("SELECT count(*) AS n FROM audit_log WHERE action = 'auth.login_failed' "
                             "AND target_id = %s", (user_id,)).fetchone()["n"] == 6
+
+
+def _login_error(client, username: str, password: str) -> str:
+    client.cookies.clear()
+    token = csrf_from(client.get("/login").text)
+    r = client.post("/login", data={"csrf_token": token, "username": username, "password": password},
+                    follow_redirects=False)
+    assert r.status_code == 401
+    return re.search(r'role="alert">([^<]*)', r.text)[1]
+
+
+def test_lock_message_is_the_same_for_real_and_unknown_usernames(client, new_user, monkeypatch):
+    _, name = new_user("l1_analyst")
+    real = [_login_error(client, name, "wrong password") for _ in range(6)]
+    unknown = f"nobody.{secrets.token_hex(5)}"                     # the count outlives this test
+    fake = [_login_error(client, unknown, "wrong password") for _ in range(6)]
+    assert real == fake
+    assert set(real[:4]) == {auth.LOGIN_ERROR} and "Try again in 15 minutes" in real[4]
+    assert _login_error(client, name, FIRST) == real[4]           # the right password changes nothing
+    clock = time.monotonic
+    monkeypatch.setattr(auth.time, "monotonic", lambda: clock() + auth.LOCK_SECONDS - 30)
+    assert "Try again in 1 minute." in _login_error(client, name, "wrong password")
+    monkeypatch.setattr(auth.time, "monotonic", lambda: clock() + auth.LOCK_SECONDS + 1)
+    assert _login_error(client, name, "wrong password") == auth.LOGIN_ERROR
+
+
+def test_a_login_resets_the_lock_message_count(client, new_user):
+    _, name = new_user("l1_analyst")
+    for _ in range(4):
+        _login_error(client, name, "wrong password")
+    assert _try_login(client, name, FIRST) == 303
+    assert _login_error(client, name, "wrong password") == auth.LOGIN_ERROR
+
+
+def test_lock_message_memory_is_limited(monkeypatch):
+    monkeypatch.setattr(auth, "_attempts", {})
+    monkeypatch.setattr(auth, "_MAX_TRACKED", 10)
+    for i in range(25):
+        auth._failure_message(f"name{i}")
+    assert len(auth._attempts) == 10
 
 
 def test_users_page_never_shows_secrets(client, login, new_user):
