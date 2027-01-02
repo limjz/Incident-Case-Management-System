@@ -46,7 +46,7 @@ app.add_middleware(
     same_site="lax",
     https_only=settings.is_production,
 )
-# SECURITY-TODO(junzhao): security headers (CSP, X-Frame-Options, HSTS) here or in Nginx.
+# Security headers (CSP, X-Frame-Options, HSTS) are set by Nginx: deploy/nginx/00-hardening.conf
 
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 for module in (auth, dashboard, incidents, audit, users):
