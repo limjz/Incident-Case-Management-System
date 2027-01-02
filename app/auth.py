@@ -4,6 +4,7 @@ Teammates import: CurrentUser, require_role, verify_csrf, hash_password, verify_
 Templates use the Jinja global csrf_input().
 """
 import secrets
+import threading
 import time
 from dataclasses import asdict, dataclass
 
@@ -19,6 +20,8 @@ from app.db import get_conn, get_login_conn
 
 SESSION_SECONDS = 8 * 60 * 60   # also the cookie max_age in app/main.py
 LOGIN_ERROR = "Invalid username or password."
+LOCK_AFTER = 5                  # same numbers as auth_record_failure() in db/roles.sql
+LOCK_SECONDS = 15 * 60
 
 # Lockout, failed-login audit rows and the session check live in the database (db/roles.sql).
 # Known limits, listed as future improvements in the report: no MFA, no idle timeout, and a
@@ -64,10 +67,46 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def authenticate(username: str, password: str) -> CurrentUser:
-    """Return the user, or raise LoginError with the same message for every failure.
+# ---- lock message ----------------------------------------------------------
+# The database does the real locking. This only decides what the login page says. It counts every
+# typed username, real or made up, and never asks the database, so the message cannot reveal
+# which accounts exist. It is kept in memory: after a restart the page shows LOGIN_ERROR again
+# while the database lock stays in force.
 
-    The database counts failures, locks the account for 15 minutes after five, and audits each one.
+_MAX_TRACKED = 10_000
+_attempts: dict[int, tuple[int, float]] = {}     # hash(username): (failures, locked until)
+_attempts_guard = threading.Lock()
+
+
+def _failure_message(username: str) -> str:
+    key = hash(username)        # not the text itself: people sometimes type a password there
+    now = time.monotonic()
+    with _attempts_guard:
+        failures, locked_until = _attempts.pop(key, (0, 0.0))
+        if locked_until <= now:
+            failures += 1
+            if failures >= LOCK_AFTER:
+                failures, locked_until = 0, now + LOCK_SECONDS
+        if len(_attempts) >= _MAX_TRACKED:
+            del _attempts[next(iter(_attempts))]                # drop the oldest
+        _attempts[key] = (failures, locked_until)
+    if locked_until <= now:
+        return LOGIN_ERROR
+    minutes = int((locked_until - now + 59) // 60)
+    return (f"Too many failed attempts. This username is locked. Try again in {minutes} "
+            f"minute{'' if minutes == 1 else 's'}.")
+
+
+def _forget_failures(username: str) -> None:
+    with _attempts_guard:
+        _attempts.pop(hash(username), None)
+
+
+def authenticate(username: str, password: str) -> CurrentUser:
+    """Return the user, or raise LoginError.
+
+    The message never depends on whether the account exists. The database counts failures, locks
+    the account for 15 minutes after five, and audits each one.
     """
     with get_login_conn() as conn:
         row = conn.execute(
@@ -85,7 +124,8 @@ def authenticate(username: str, password: str) -> CurrentUser:
         else:
             conn.execute("SELECT auth_record_failure(%s)", (username,))
     if not ok:
-        raise LoginError(LOGIN_ERROR)
+        raise LoginError(_failure_message(username))
+    _forget_failures(username)
     return CurrentUser(id=row["id"], username=row["username"], role=row["role"],
                        display_name=row["display_name"],
                        must_change_password=row["must_change_password"])
